@@ -1,0 +1,228 @@
+[
+ {
+  "family": "LCR з порогом ASR",
+  "label": "поріг 0.40",
+  "param": 0.4,
+  "asr": 0.4898722222222222,
+  "profit_cents": 8.67725350588138,
+  "network_fail_rate": 0.24754444444444446,
+  "reward": 3.4742893819849128,
+  "pareto": false,
+  "pareto_practical": false
+ },
+ {
+  "family": "LCR з порогом ASR",
+  "label": "поріг 0.45",
+  "param": 0.45,
+  "asr": 0.5074055555555556,
+  "profit_cents": 8.884518858079398,
+  "network_fail_rate": 0.21618333333333334,
+  "reward": 4.36892056744817,
+  "pareto": false,
+  "pareto_practical": false
+ },
+ {
+  "family": "LCR з порогом ASR",
+  "label": "поріг 0.50",
+  "param": 0.5,
+  "asr": 0.5366222222222222,
+  "profit_cents": 8.978666686983916,
+  "network_fail_rate": 0.17189444444444443,
+  "reward": 5.416798391053057,
+  "pareto": false,
+  "pareto_practical": false
+ },
+ {
+  "family": "LCR з порогом ASR",
+  "label": "поріг 0.55",
+  "param": 0.55,
+  "asr": 0.5697277777777778,
+  "profit_cents": 7.733594911008848,
+  "network_fail_rate": 0.12067222222222222,
+  "reward": 5.255285593150016,
+  "pareto": false,
+  "pareto_practical": false
+ },
+ {
+  "family": "LCR з порогом ASR",
+  "label": "поріг 0.60",
+  "param": 0.6,
+  "asr": 0.5880555555555556,
+  "profit_cents": 7.054090198934895,
+  "network_fail_rate": 0.09607777777777778,
+  "reward": 5.1050433035520895,
+  "pareto": true,
+  "pareto_practical": true
+ },
+ {
+  "family": "LCR з порогом ASR",
+  "label": "поріг 0.65",
+  "param": 0.65,
+  "asr": 0.5923111111111111,
+  "profit_cents": 6.835834166519507,
+  "network_fail_rate": 0.09048333333333333,
+  "reward": 5.00687254702361,
+  "pareto": true,
+  "pareto_practical": true
+ },
+ {
+  "family": "QBR",
+  "label": "α=0.5",
+  "param": 0.5,
+  "asr": 0.49732777777777776,
+  "profit_cents": 8.952043892871535,
+  "network_fail_rate": 0.23776666666666665,
+  "reward": 3.9612941356669658,
+  "pareto": false,
+  "pareto_practical": false
+ },
+ {
+  "family": "QBR",
+  "label": "α=1",
+  "param": 1.0,
+  "asr": 0.5121777777777777,
+  "profit_cents": 9.129856830285615,
+  "network_fail_rate": 0.21455555555555555,
+  "reward": 4.643252293924048,
+  "pareto": false,
+  "pareto_practical": false
+ },
+ {
+  "family": "QBR",
+  "label": "α=2",
+  "param": 2.0,
+  "asr": 0.5458166666666666,
+  "profit_cents": 9.374163220253317,
+  "network_fail_rate": 0.16127777777777777,
+  "reward": 6.015345621325902,
+  "pareto": false,
+  "pareto_practical": false
+ },
+ {
+  "family": "QBR",
+  "label": "α=4",
+  "param": 4.0,
+  "asr": 0.5807444444444444,
+  "profit_cents": 8.635423146884973,
+  "network_fail_rate": 0.10773888888888888,
+  "reward": 6.425883295428057,
+  "pareto": false,
+  "pareto_practical": false
+ },
+ {
+  "family": "Oracle",
+  "label": "штраф 0 ц",
+  "param": 0,
+  "asr": 0.5336277777777778,
+  "profit_cents": 10.502711361053658,
+  "network_fail_rate": 0.18160555555555555,
+  "reward": 10.369059665448757,
+  "pareto": true
+ },
+ {
+  "family": "Oracle",
+  "label": "штраф 5 ц",
+  "param": 5,
+  "asr": 0.5442,
+  "profit_cents": 10.493120875357004,
+  "network_fail_rate": 0.16416111111111112,
+  "reward": 9.571019071700524,
+  "pareto": true
+ },
+ {
+  "family": "Oracle",
+  "label": "штраф 10 ц",
+  "param": 10,
+  "asr": 0.5551944444444444,
+  "profit_cents": 10.433995138759006,
+  "network_fail_rate": 0.1474777777777778,
+  "reward": 8.877611778933334,
+  "pareto": true
+ },
+ {
+  "family": "Oracle",
+  "label": "штраф 20 ц",
+  "param": 20,
+  "asr": 0.5678944444444445,
+  "profit_cents": 10.224949090587009,
+  "network_fail_rate": 0.12937222222222222,
+  "reward": 7.5788005734958155,
+  "pareto": true
+ },
+ {
+  "family": "Oracle",
+  "label": "штраф 40 ц",
+  "param": 40,
+  "asr": 0.5861444444444445,
+  "profit_cents": 9.46376792789038,
+  "network_fail_rate": 0.10013888888888889,
+  "reward": 5.425456573512153,
+  "pareto": true
+ },
+ {
+  "family": "IPPO",
+  "label": "основна модель (штраф 20 ц, 400 еп.)",
+  "param": 20,
+  "asr": 0.5694555555555556,
+  "profit_cents": 10.080623921403799,
+  "network_fail_rate": 0.12721666666666667,
+  "reward": 7.480185454648448,
+  "pareto": true,
+  "pareto_practical": true
+ },
+ {
+  "family": "IPPO",
+  "label": "штраф 0 ц (200 еп.)",
+  "param": 0.0,
+  "asr": 0.5260666666666667,
+  "profit_cents": 10.256317996881265,
+  "network_fail_rate": 0.19194444444444445,
+  "reward": 10.110988570187473,
+  "pareto": false,
+  "pareto_practical": false
+ },
+ {
+  "family": "IPPO",
+  "label": "штраф 10 ц (200 еп.)",
+  "param": 10.0,
+  "asr": 0.5454166666666667,
+  "profit_cents": 10.364879792487246,
+  "network_fail_rate": 0.1643777777777778,
+  "reward": 8.618799827566825,
+  "pareto": false,
+  "pareto_practical": true
+ },
+ {
+  "family": "IPPO",
+  "label": "штраф 40 ц (200 еп.)",
+  "param": 40.0,
+  "asr": 0.5817888888888889,
+  "profit_cents": 9.344562745328414,
+  "network_fail_rate": 0.10775,
+  "reward": 4.995292515180567,
+  "pareto": false,
+  "pareto_practical": true
+ },
+ {
+  "family": "IPPO",
+  "label": "штраф 5 ц (200 еп.)",
+  "param": 5.0,
+  "asr": 0.5365722222222222,
+  "profit_cents": 10.39969641540692,
+  "network_fail_rate": 0.17734444444444444,
+  "reward": 9.383996809321966,
+  "pareto": false,
+  "pareto_practical": true
+ },
+ {
+  "family": "IPPO",
+  "label": "штраф 20 ц (200 еп.)",
+  "param": 20.0,
+  "asr": 0.5643444444444444,
+  "profit_cents": 10.129096745762903,
+  "network_fail_rate": 0.1361388888888889,
+  "reward": 7.341327934821909,
+  "pareto": false,
+  "pareto_practical": true
+ }
+]

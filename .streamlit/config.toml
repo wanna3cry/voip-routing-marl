@@ -1,0 +1,19 @@
+[theme]
+base = "light"
+primaryColor = "#2f4b7c"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f3f5f9"
+textColor = "#1f2633"
+font = "sans-serif"
+baseRadius = "0.6rem"
+borderColor = "#e2e6ee"
+showWidgetBorder = true
+dataframeHeaderBackgroundColor = "#eef1f7"
+metricValueFontSize = "1.7rem"
+chartCategoricalColors = ["#2f4b7c", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#9c755f", "#b07aa1", "#bab0ac", "#edc948", "#4e79a7"]
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+runOnSave = false

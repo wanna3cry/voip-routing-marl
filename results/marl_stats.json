@@ -1,0 +1,80 @@
+{
+  "ippo_stochastic_vs_random": {
+    "mean_diff_cents": 6.998139408706328,
+    "ci95": [
+      6.370943698428244,
+      7.625335118984411
+    ],
+    "relative_diff": 14.51757455043332,
+    "ttest_p": 4.4686123903450547e-20,
+    "wilcoxon_p": 1.862645149230957e-09,
+    "wins": 30,
+    "ties": 0,
+    "n_markets": 30
+  },
+  "ippo_stochastic_vs_baseline_lcr": {
+    "mean_diff_cents": 4.417674466056737,
+    "ci95": [
+      3.234888666894646,
+      5.600460265218828
+    ],
+    "relative_diff": 1.4425007722464356,
+    "ttest_p": 2.014490649612489e-08,
+    "wilcoxon_p": 9.313225746154785e-09,
+    "wins": 29,
+    "ties": 0,
+    "n_markets": 30
+  },
+  "ippo_stochastic_vs_lcr_asr_floor": {
+    "mean_diff_cents": 2.224899861498432,
+    "ci95": [
+      1.766923101983063,
+      2.6828766210138006
+    ],
+    "relative_diff": 0.42336421533369606,
+    "ttest_p": 7.634229024765691e-11,
+    "wilcoxon_p": 3.725290298461914e-09,
+    "wins": 29,
+    "ties": 0,
+    "n_markets": 30
+  },
+  "ippo_stochastic_vs_qbr": {
+    "mean_diff_cents": 2.8369331607244,
+    "ci95": [
+      1.8649587520670023,
+      3.808907569381798
+    ],
+    "relative_diff": 0.6109797575369065,
+    "ttest_p": 1.731967634214129e-06,
+    "wilcoxon_p": 5.321826524614072e-06,
+    "wins": 27,
+    "ties": 1,
+    "n_markets": 30
+  },
+  "ippo_stochastic_vs_myopic_oracle": {
+    "mean_diff_cents": -0.0986151188473678,
+    "ci95": [
+      -0.2161110727890139,
+      0.018880835094278292
+    ],
+    "relative_diff": -0.013011969096038634,
+    "ttest_p": 0.096721842677951,
+    "wilcoxon_p": 0.028811461269779036,
+    "wins": 8,
+    "ties": 2,
+    "n_markets": 30
+  },
+  "ippo_stochastic_vs_ippo_greedy": {
+    "mean_diff_cents": -0.07898418810259203,
+    "ci95": [
+      -0.15352722153467568,
+      -0.004441154670508374
+    ],
+    "relative_diff": -0.01044879157836276,
+    "ttest_p": 0.038582108858804066,
+    "wilcoxon_p": 0.017873515819031526,
+    "wins": 8,
+    "ties": 2,
+    "n_markets": 30
+  }
+}
