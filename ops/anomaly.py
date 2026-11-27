@@ -1,18 +1,4 @@
-"""
-Підсистема сповіщень про аномалії трафіку (п.4.6 плану).
-
-Для кожного carrier ведуться дві експоненційні ковзні середні (EWMA) по спробах:
-швидка (реагує за десятки викликів) і повільна (базовий рівень). Аномалія —
-коли швидка відхиляється від повільної більше ніж на z стандартних похибок
-(контрольна карта EWMA, Roberts 1959). Типи сповіщень:
-- ner_drop: зростання частки збоїв мережі carrier — за CDR (результати викликів через carrier)
-  або за потоком вимірювань якості маршруту (тестові виклики / моніторинг NER), який є
-  і для carriers без трафіку;
-- pdd_spike: зростання затримки встановлення з'єднання;
-- overload: завантаження каналів carrier понад поріг кілька кроків поспіль;
-- asr_drop: падіння ASR напрямку (усіх його викликів, незалежно від carrier).
-Після сповіщення діє пауза (cooldown), щоб не дублювати однакові сповіщення.
-"""
+# Детектор аномалій трафіку на основі EWMA
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
@@ -41,9 +27,8 @@ class Alert:
         return asdict(self)
 
 
+# Пара EWMA (швидка/повільна) для одного ряду
 class _Ewma:
-    """Пара EWMA (швидка/повільна) для одного ряду."""
-
     def __init__(self, fast: float, slow: float):
         self.fast_a, self.slow_a = fast, slow
         self.fast = self.slow = None
@@ -52,7 +37,7 @@ class _Ewma:
 
     def update(self, x: float, warmup: int = 60):
         if self.n < warmup:
-            # розігрів: обидві середні = звичайне середнє перших спостережень (без старту з 0 або 1)
+            # розігрів: середнє перших спостережень
             self.n += 1
             prev = self.slow if self.slow is not None else 0.0
             self.slow = prev + (float(x) - prev) / self.n
@@ -66,8 +51,8 @@ class _Ewma:
             self.slow_var = (1 - self.slow_a) * (self.slow_var + self.slow_a * delta * delta)
         self.n += 1
 
+    # Стандартне відхилення швидкої EWMA навколо базового рівня
     def stderr_fast(self, binary: bool) -> float:
-        """Стандартне відхилення швидкої EWMA навколо базового рівня."""
         var = self.slow * (1 - self.slow) if binary else self.slow_var
         return float(np.sqrt(max(var, 1e-6) * self.fast_a / (2 - self.fast_a)))
 
@@ -97,7 +82,6 @@ class AnomalyDetector:
         return alert
 
     def update_measured(self, step: int, ner: np.ndarray) -> list[Alert]:
-        """Потік вимірювань NER кожного carrier (раз на крок, незалежно від трафіку)."""
         new = []
         for c, x in enumerate(ner):
             e = self.measured_ner[c]
@@ -108,8 +92,8 @@ class AnomalyDetector:
                     new.append(self._emit(step, "ner_drop", f"carrier {c}", e.fast, e.slow, dev > 0.15))
         return [a for a in new if a is not None]
 
+    # Оновлення результатами викликів одного кроку; повертає нові сповіщення
     def update(self, step: int, infos: dict, load_ratio: np.ndarray | None = None) -> list[Alert]:
-        """Оновлення результатами викликів одного кроку; повертає нові сповіщення."""
         new: list[Alert | None] = []
         touched = set()
         for direction, info in infos.items():

@@ -1,22 +1,4 @@
-"""
-Навчання IPPO на MultiDirectionRoutingEnv (25 carriers, 30 напрямків).
-
-Протокол:
-- навчання на ринках seeds 0..N-1 (кожен епізод — новий пул carriers і тарифи);
-- кожні EVAL_EVERY епізодів — контрольна оцінка на фіксованих ринках
-  (seeds 500..502), щоб крива навчання не тонула в шумі "легкий/важкий ринок";
-- фінальна оцінка на 30 нових ринках (seeds 1000..1029) — тих самих, що й у
-  marl_baseline_reference.py, у двох режимах: stochastic (політика як є,
-  змішана стратегія розподіляє трафік) і greedy (argmax).
-
-Виводить:
-- results/marl_training_curve.json — per-episode метрики навчання + контрольна оцінка
-- results/marl_final_agent.pt — ваги actor/critic
-- results/marl_final_eval.json — фінальна оцінка IPPO (stochastic і greedy)
-
-Запуск: python experiments/train_marl.py [кількість_епізодів] [seed]
-(seed, відмінний від 42, додає суфікс _seed<N> до файлів результатів — для перевірки стійкості)
-"""
+# Навчання IPPO на 30 напрямках
 from __future__ import annotations
 
 import sys
@@ -24,7 +6,7 @@ import json
 import time
 from pathlib import Path
 
-# Дозволяє запускати скрипт звідки завгодно — без залежності від PYTHONPATH/venv.
+# Щоб скрипт запускався з будь-якої папки
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import numpy as np
@@ -45,12 +27,11 @@ N_CHECKPOINT_EPISODES = 3
 
 
 def build_obs_batch(observations: dict, agents: list[str], index: dict[str, int]) -> np.ndarray:
-    """Спостереження всіх агентів + one-hot ідентифікатор -> (n_agents, obs_dim)."""
     return np.stack([make_agent_obs(observations[a], index[a], N_DIRECTIONS) for a in agents])
 
 
+# Обгортка IPPO під інтерфейс evaluate_policy: observations -> actions
 def make_act_fn(agent: IPPOAgent, index: dict[str, int], deterministic: bool):
-    """Обгортка IPPO під інтерфейс evaluate_policy: observations -> actions."""
     def act_fn(observations: dict) -> dict:
         agents = list(observations.keys())
         obs = build_obs_batch(observations, agents, index)
@@ -83,7 +64,7 @@ def main():
             observations, rewards, _, _, infos = env.step({a: int(x) for a, x in zip(agents, actions)})
 
             step_rewards = np.array([rewards[a] for a in agents], dtype=np.float32)
-            # Обрізання за часом (truncation) — не термінальний стан: done=0, bootstrap з V(s_T)
+            # Обрізання за часом не є термінальним станом: done=0
             buffer.add_step(obs, actions, log_probs, values, step_rewards, np.zeros(len(agents)))
             ep_rewards.extend(step_rewards.tolist())
             ep_net_fail += sum(infos[a]["network_fail"] for a in agents)
@@ -122,7 +103,7 @@ def main():
                RESULTS_DIR / f"marl_final_agent{SUFFIX}.pt")
     print(f"\nНавчання завершено за {time.time() - t_start:.0f}s")
 
-    # --- Фінальна оцінка на 30 нових ринках (ті самі seeds, що й у baseline) ---
+    # Фінальна оцінка на 30 нових ринках
     final = {}
     for mode, deterministic in (("ippo_stochastic", False), ("ippo_greedy", True)):
         result = evaluate_policy(env, make_act_fn(agent, index, deterministic))

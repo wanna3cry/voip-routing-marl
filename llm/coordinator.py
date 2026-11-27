@@ -1,24 +1,13 @@
-"""
-LLM-координатор (XAI-шар, п.4.4 плану) — генерує людське пояснення
-routing-рішень поверх навченого IPPO-агента.
-
-Архітектурно LLM НЕ приймає routing-рішень (це робить IPPO) — координатор
-лише пояснює вже прийняте рішення природною мовою для operator-facing
-dashboard. Це зберігає наукову строгість роботи (MDP/MARL — досліджуваний
-алгоритм) і додає практичну цінність (explainability).
-
-Модель: Claude Haiku 5.5 — найдешевша модель лінійки, достатня для
-короткого структурованого пояснення на основі вже обчислених метрик.
-"""
+# Текстові пояснення рішень маршрутизації за допомогою мовної моделі
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
 
 
+# Контекст одного рішення маршрутизації
 @dataclass
 class RoutingDecisionContext:
-    """Контекст одного routing-рішення для пояснення."""
     direction_id: str
     chosen_carrier_id: int
     price_eur_per_min: float          # ціна закупівлі carrier
@@ -57,16 +46,9 @@ SYSTEM_PROMPT = (
 )
 
 
+# Обгортка над API мовної моделі для пояснення рішень
 class LLMCoordinator:
-    """
-    Обгортка над Claude API для генерації пояснень routing-рішень.
-
-    Якщо ANTHROPIC_API_KEY не встановлено — працює в режимі graceful degradation:
-    повертає шаблонне пояснення без звернення до API (не блокує роботу dashboard).
-    """
-
-    # max_tokens із запасом: якщо модель спершу повертає блок міркувань (ThinkingBlock),
-    # він теж витрачає ліміт, і на сам текст пояснення 200 токенів може не вистачити
+    # Запас токенів на випадок блоку міркувань моделі
     def __init__(self, model: str = "claude-haiku-5-5", max_tokens: int = 600):
         self.model = model
         self.max_tokens = max_tokens
@@ -80,17 +62,14 @@ class LLMCoordinator:
                 self._client = anthropic.Anthropic(api_key=api_key)
                 self._api_available = True
             except ImportError:
-                pass  # пакет anthropic не встановлено — працюємо у fallback-режимі
+                pass  # пакет anthropic не встановлено, працюємо у fallback-режимі
 
     @property
     def is_available(self) -> bool:
         return self._api_available
 
+    # Повертає текстове пояснення обраного маршруту
     def explain_decision(self, ctx: RoutingDecisionContext) -> str:
-        """
-        Повертає текстове пояснення обраного маршруту.
-        Fallback (без API-ключа): детерміноване шаблонне пояснення на основі метрик.
-        """
         if not self._api_available:
             return self._fallback_explanation(ctx)
 
@@ -117,21 +96,19 @@ class LLMCoordinator:
                 system=SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": user_prompt}],
             )
-            # content[0] не завжди текстовий блок — модель може повертати
-            # ThinkingBlock першим (extended thinking), тому шукаємо явно
-            # перший блок типу "text", а не беремо індекс [0] наосліп.
+            # Беремо перший текстовий блок відповіді
             for block in message.content:
                 if getattr(block, "type", None) == "text":
                     return block.text.strip()
             # Жодного text-блоку не знайдено (нетипова відповідь API)
             return self._fallback_explanation(ctx) + " [LLM API: відповідь без text-блоку]"
         except Exception as e:
-            # Мережева помилка / rate limit / etc. — не ламаємо dashboard
+            # при помилці мережі повертаємо шаблонне пояснення
             return f"{self._fallback_explanation(ctx)} [LLM API недоступний: {e}]"
 
+    # Шаблонне пояснення без LLM
     @staticmethod
     def _fallback_explanation(ctx: RoutingDecisionContext) -> str:
-        """Шаблонне пояснення без LLM — використовується коли ANTHROPIC_API_KEY не встановлено."""
         failover = " після failover" if ctx.failover else ""
         return (
             f"Маршрут через carrier {ctx.chosen_carrier_id}{failover}: ціна "

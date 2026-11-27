@@ -1,11 +1,4 @@
-"""
-Параметризоване навчання IPPO і розширена оцінка політик.
-
-Використовується експериментами, яким потрібно багато прогонів з різними
-налаштуваннями (чутливість п.3.6, Парето п.3.7, сценарії п.3.1, walk-forward п.3.3).
-Основний прогін (experiments/train_marl.py) лишається окремим і незмінним,
-щоб його результати відтворювались біт-у-біт.
-"""
+# Навчання IPPO і розширена оцінка політик
 from __future__ import annotations
 
 import sys
@@ -23,13 +16,12 @@ from experiments.marl_common import EPISODE_LENGTH, EVAL_SEED_OFFSET, N_CARRIERS
 
 
 def obs_batch(observations: dict, agents: list[str], index: dict[str, int], n_agents: int) -> np.ndarray:
-    """Спостереження всіх агентів + one-hot ідентифікатор -> (n_agents, obs_dim)."""
     from agents.ippo import make_agent_obs
     return np.stack([make_agent_obs(observations[a], index[a], n_agents) for a in agents])
 
 
+# Обгортка IPPO під інтерфейс observations -> actions
 def ippo_act_fn(agent, env: MultiDirectionRoutingEnv, deterministic: bool = False):
-    """Обгортка IPPO під інтерфейс observations -> actions."""
     index = {a: i for i, a in enumerate(env.possible_agents)}
 
     def act(observations: dict) -> dict:
@@ -53,10 +45,6 @@ def train_ippo(
     log_every: int = 50,
     agent=None,
 ):
-    """
-    Навчає IPPO (або донавчає переданого agent) на n_episodes нових ринках
-    seeds market_offset..market_offset+n_episodes-1. Повертає (agent, крива навчання).
-    """
     import torch
     from agents.ippo import IPPOAgent, RolloutBuffer
 
@@ -97,12 +85,6 @@ def evaluate_detailed(
     seed_offset: int = EVAL_SEED_OFFSET,
     on_step: Callable[[dict, dict], None] | None = None,
 ) -> dict:
-    """
-    Як marl_common.evaluate_policy, але додатково:
-    - винагорода за альтернативними вагами (один і той самий прогін, перерахунок з info) — п.3.6;
-    - розподіл трафіку за ціновими квінтилями carriers і частка топ-3 carriers — п.3.8;
-    - середній розмір failover і частка "непрямих" (не першого вибору) маршрутів.
-    """
     extra_weights = extra_weights or {}
     rewards, profits, episode_means = [], [], []
     extra = {k: [] for k in extra_weights}

@@ -1,27 +1,4 @@
-"""
-Мультиагентне розширення задачі маршрутизації (PettingZoo ParallelEnv).
-
-- N напрямкових агентів: кожен відповідає за один destination prefix зі СВОЇМ
-  роздрібним тарифом і своєю імовірністю відповіді абонентів, і обирає carrier
-- Спільний пул carriers з обмеженою capacity: рішення одного напрямку
-  впливають на завантаження і якість маршрутів для всіх інших
-- Контрактні квоти (п.2.6): якщо carrier заповнений, виклик іде на failover
-
-Це задача з конфліктом за спільний ресурс (congestion game): якщо всі
-напрямки одночасно обирають один "найкращий" carrier (herding), він
-перевантажується, NER падає, PDD росте, частина викликів іде на failover.
-
-Розширення (за замовчуванням вимкнені, тож основні результати не змінюються):
-- scenario (п.3.1): "stationary" | "quality_drop" (у середині епізоду найпривабливіші
-  carriers деградують) | "peak_load" (у середній половині епізоду ємність пулу вдвічі менша,
-  що еквівалентно подвоєнню трафіку);
-- протокол узгодження (п.1.5, п.2.3): дія агента може бути не лише індексом carrier,
-  а й RouteRequest із ранжованим ланцюжком маршрутів і ставкою (bid).
-  coordination="none": виклики в випадковому порядку, failover по ланцюжку агента, далі
-  на найдешевший вільний; coordination="arbiter": координатор пулу обслуговує запити
-  в порядку спадання ставки (аукціон за дефіцитну ємність);
-- власний ринок через reset(options={"market": ...}) — для walk-forward оцінки (п.3.3).
-"""
+# Мультиагентне середовище: напрямки зі спільним пулом партнерів
 from __future__ import annotations
 
 import functools
@@ -48,42 +25,31 @@ from agents.reward import (
 SCENARIOS = ("stationary", "quality_drop", "peak_load")
 COORDINATION_MODES = ("none", "arbiter")
 
-# Параметри сценаріїв (п.3.1)
+# Параметри сценаріїв
 QUALITY_DROP_CARRIERS = 5        # скільки найпривабливіших carriers деградують
 QUALITY_DROP_NER = 0.20          # падіння базового NER
 QUALITY_DROP_PDD_MS = 1500.0     # зростання базового PDD
 PEAK_CAPACITY_FACTOR = 0.5       # ємність пулу під час піку
 
 
+# Запит агента-напрямку до координатора пулу (протокол узгодження)
 @dataclass
 class RouteRequest:
-    """
-    Запит агента-напрямку до координатора пулу (протокол узгодження, п.1.5):
-    chain — ранжований ланцюжок carriers (основний, резервні), bid — пріоритет запиту,
-    наприклад втрата агента, якщо основний маршрут буде недоступний.
-    """
     chain: Sequence[int]
     bid: float = 0.0
 
 
+# Повний опис ринку для reset(options={"market": Market(...)})
 @dataclass
 class Market:
-    """Повний опис ринку для reset(options={"market": Market(...)}) — walk-forward (п.3.3)."""
     carrier_profiles: list
     retail_rates: list[float]          # по одному на напрямок
     answer_rates: list[float]
     quotas: dict[int, int] | None = field(default=None)
 
 
+# Паралельне мультиагентне середовище
 class MultiDirectionRoutingEnv(ParallelEnv):
-    """
-    Паралельне мультиагентне середовище: кожен агент = один напрямок трафіку.
-
-    Спостереження агента: (n_carriers * 5,) — [cost_ratio, ASR, ACD/600, PDD/6000, load_ratio]
-    на carrier. cost_ratio і ASR персональні (тариф і поведінка абонентів напрямку),
-    ACD, PDD і завантаження спільні — це стан спільного пулу.
-    """
-
     metadata = {"name": "voip_multi_routing_v2"}
 
     def __init__(
@@ -117,12 +83,12 @@ class MultiDirectionRoutingEnv(ParallelEnv):
         self._step_count = 0
         self._last_metrics: dict[int, tuple[float, float, float]] = {}
 
+    # Новий пул carriers + тарифи і поведінка абонентів напрямків + квоти
     def _new_market(self):
-        """Новий пул carriers + тарифи і поведінка абонентів напрямків + квоти."""
         self.carrier_profiles = generate_carrier_profiles(self.n_carriers, self._rng)
         self.retail_rates = {a: draw_retail_rate(self.carrier_profiles, self._rng) for a in self.possible_agents}
         self.answer_rates = {a: draw_answer_rate(self._rng) for a in self.possible_agents}
-        # Договірні квоти на carrier (контроль обсягових зобов'язань, п.2.6)
+        # Договірні квоти на carrier (контроль обсягових зобов'язань)
         self._carrier_quotas = self._custom_quotas or {
             i: profile.capacity for i, profile in enumerate(self.carrier_profiles)
         }
@@ -130,8 +96,8 @@ class MultiDirectionRoutingEnv(ParallelEnv):
         self._base_profiles = list(self.carrier_profiles)
         self._base_quotas = dict(self._carrier_quotas)
 
+    # Ринок, заданий ззовні (без розіграшу rng)
     def _set_market(self, market: Market):
-        """Ринок, заданий ззовні (без розіграшу rng)."""
         self.carrier_profiles = list(market.carrier_profiles)
         self.retail_rates = dict(zip(self.possible_agents, market.retail_rates))
         self.answer_rates = dict(zip(self.possible_agents, market.answer_rates))
@@ -141,9 +107,8 @@ class MultiDirectionRoutingEnv(ParallelEnv):
         self._base_profiles = list(self.carrier_profiles)
         self._base_quotas = dict(self._carrier_quotas)
 
-    # ---------------------------------------------------------------- сценарії (п.3.1)
+    # сценарії
     def _attractive_carriers(self, k: int) -> list[int]:
-        """k carriers з найбільшою очікуваною винагородою для середнього напрямку (без навантаження)."""
         retail = float(np.mean(list(self.retail_rates.values())))
         answer = float(np.mean(list(self.answer_rates.values())))
         scores = [expected_reward(retail - p.base_price, p.base_ner, answer, p.base_acd, p.base_pdd,
@@ -151,7 +116,6 @@ class MultiDirectionRoutingEnv(ParallelEnv):
         return [int(i) for i in np.argsort(scores)[::-1][:k]]
 
     def _apply_scenario(self):
-        """Події сценарію за номером кроку; викликається до побудови наступного спостереження."""
         t, T = self._step_count, self.episode_length
         if self.scenario == "quality_drop" and t == T // 2:
             for i in self._attractive_carriers(QUALITY_DROP_CARRIERS):
@@ -181,13 +145,12 @@ class MultiDirectionRoutingEnv(ParallelEnv):
         from gymnasium import spaces
         return spaces.Discrete(self.n_carriers)
 
+    # Поточне завантаження carriers (для візуалізації в демо)
     @property
     def shared_load(self) -> np.ndarray:
-        """Поточне завантаження carriers (для візуалізації в демо)."""
         return self._shared_load.copy()
 
     def _build_observations(self) -> dict[str, np.ndarray]:
-        """Спільний стан пулу + персональні колонки cost_ratio і ASR для кожного напрямку."""
         shared = np.zeros((self.n_carriers, 5), dtype=np.float32)
         ner = np.zeros(self.n_carriers, dtype=np.float32)
         self._last_metrics = {}
@@ -215,7 +178,7 @@ class MultiDirectionRoutingEnv(ParallelEnv):
                 self._new_market()
         if market is not None:
             self._set_market(market)
-        # сценарій міг змінити профілі в попередньому епізоді — повертаємо базовий стан ринку
+        # повертаємо базовий стан ринку після сценарію
         self.carrier_profiles = list(self._base_profiles)
         self._carrier_quotas = dict(self._base_quotas)
         self.degraded_carriers: list[int] = []
@@ -231,14 +194,8 @@ class MultiDirectionRoutingEnv(ParallelEnv):
     def _has_capacity(self, i: int) -> bool:
         return self._shared_load[i] < self._carrier_quotas.get(i, self.carrier_profiles[i].capacity)
 
+    # Обробляє дії всіх напрямків за один крок
     def step(self, actions: dict):
-        """
-        Обробляє дії всіх напрямків за один крок. Дія — індекс carrier або RouteRequest.
-        Порядок обслуговування: випадковий (rng.permutation, жоден напрямок не має пріоритету)
-        або, з координатором пулу, за спаданням ставки. Якщо обраний carrier вичерпав квоту,
-        виклик іде по резервному ланцюжку агента, далі на найдешевший carrier з вільною
-        квотою (стандартний fallback у routing plan, п.2.3).
-        """
         rewards, infos = {}, {}
         terminations = {agent: False for agent in self.agents}
 
@@ -296,7 +253,6 @@ class MultiDirectionRoutingEnv(ParallelEnv):
         return observations, rewards, terminations, truncations, infos
 
     def _find_fallback_carrier(self, excluded: int) -> int | None:
-        """Найдешевший carrier з вільною квотою, відмінний від excluded (failover, п.2.3)."""
         for i in np.argsort(self._prices):
             i = int(i)
             if i == excluded:

@@ -1,4 +1,4 @@
-"""Тести економіки моделі: маржа, результати виклику, тарифи напрямків, failover, ціна-якість."""
+# Тести економіки моделі
 import numpy as np
 
 from agents.baseline_lcr import QualityFloorLCRAgent
@@ -12,7 +12,6 @@ from env.routing_env import VoipRoutingEnv
 
 
 def test_cheaper_carrier_gives_higher_profit():
-    """Маржа = тариф - ціна carrier: дешевший carrier при тій самій якості вигідніший."""
     w = RewardWeights()
     cheap = compute_reward(0.10 - 0.05, 180, 2000, OUTCOME_ANSWERED, w)
     expensive = compute_reward(0.10 - 0.09, 180, 2000, OUTCOME_ANSWERED, w)
@@ -34,8 +33,8 @@ def test_expected_reward_increases_with_ner():
     assert expected_reward(0.03, 0.95, 0.65, 180, 2000, w) > expected_reward(0.03, 0.70, 0.65, 180, 2000, w)
 
 
+# ASR = NER * P(відповідь); частка збоїв мережі = 1 - NER
 def test_outcome_frequencies_match_ner_and_answer_rate():
-    """ASR = NER * P(відповідь); частка збоїв мережі = 1 - NER."""
     rng = np.random.default_rng(0)
     outcomes = [draw_outcome(0.85, 0.65, rng) for _ in range(40_000)]
     asr = np.mean([o == OUTCOME_ANSWERED for o in outcomes])
@@ -43,14 +42,14 @@ def test_outcome_frequencies_match_ner_and_answer_rate():
     assert abs(asr - 0.85 * 0.65) < 0.01 and abs(fail - 0.15) < 0.01
 
 
+# Premium-маршрути дорожчі: кореляція ціна-NER по великому пулу додатна
 def test_price_quality_positively_correlated():
-    """Premium-маршрути дорожчі: кореляція ціна-NER по великому пулу додатна."""
     profiles = generate_carrier_profiles(2000, np.random.default_rng(0))
     assert np.corrcoef([p.base_price for p in profiles], [p.base_ner for p in profiles])[0, 1] > 0.3
 
 
+# Середній ASR у симуляторі має бути в галузевому діапазоні 45-65%
 def test_asr_in_industry_range():
-    """Середній ASR у симуляторі має бути в галузевому діапазоні 45-65%."""
     env = VoipRoutingEnv(n_carriers=25, episode_length=5, seed=0)
     asr = []
     for s in range(100):
@@ -73,7 +72,7 @@ def test_directions_have_individual_rates_but_shared_pool_state():
     obs, infos = env.reset(seed=3)
     assert len({infos[a]["retail_rate"] for a in env.agents}) > 1
     o0, o1 = obs["direction_0"].reshape(8, 5), obs["direction_1"].reshape(8, 5)
-    # ACD, PDD і завантаження спільні; ціна відносно тарифу і ASR — персональні
+    # ACD, PDD і завантаження спільні, ціна і ASR персональні
     np.testing.assert_array_equal(o0[:, 2:], o1[:, 2:])
     assert not np.allclose(o0[:, 0], o1[:, 0])
 

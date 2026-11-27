@@ -1,15 +1,4 @@
-"""
-Одноагентне порівняння (один напрямок, без конкуренції за capacity):
-random, LCR, LCR з порогом ASR, QBR, tabular Q-learning, contextual bandit, DQN (плоский MLP),
-DQN з перестановочно-еквіваріантною Q-мережею (абляція архітектури), myopic oracle.
-
-Протокол відтворюваного оцінювання (п.3.3):
-- навчання на ринках seeds 0..N-1, оцінка на НОВИХ ринках seeds 1000..1029
-  (однакових для всіх алгоритмів) — перевіряється узагальнення, а не запам'ятовування
-- критерії (п.3.2): винагорода (євроценти/виклик), прибуток, ASR, частка збоїв мережі,
-  частка збиткових маршрутів, час рішення
-- random — нижня межа; myopic oracle — привілейований орієнтир (знає формулу винагороди, тариф і NER)
-"""
+# Порівняння алгоритмів на задачі з одним напрямком
 from __future__ import annotations
 
 import sys
@@ -17,8 +6,7 @@ import time
 import json
 from pathlib import Path
 
-# Дозволяє запускати скрипт звідки завгодно (python experiments/compare_algorithms.py
-# з кореня, подвійний клік у PyCharm, інший cwd) — без залежності від PYTHONPATH/venv.
+# Щоб скрипт запускався з будь-якої папки
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import numpy as np
@@ -36,11 +24,8 @@ RESULTS_DIR = Path(__file__).parent.parent / "results"
 RESULTS_DIR.mkdir(exist_ok=True)
 
 
+# Оцінює агента на n_episodes епізодах, повертає агреговані метрики
 def evaluate_agent(agent, env: VoipRoutingEnv, n_episodes: int, agent_name: str) -> dict:
-    """
-    Оцінює агента на n_episodes епізодах, повертає агреговані метрики.
-    Для навчальних агентів (Q-learning, DQN) training=False — чиста оцінка без дослідження.
-    """
     episode_rewards = []
     profits = []
     answered = network_fail = loss_making = total_calls = 0
@@ -85,8 +70,8 @@ def evaluate_agent(agent, env: VoipRoutingEnv, n_episodes: int, agent_name: str)
     }
 
 
+# Навчає Q-learning агента на n_episodes епізодах
 def train_q_learning(env: VoipRoutingEnv, n_episodes: int = 500, seed: int = 42) -> QLearningAgent:
-    """Навчає Q-learning агента на n_episodes епізодах."""
     agent = QLearningAgent(n_carriers=env.n_carriers, seed=seed)
 
     for ep in range(n_episodes):
@@ -104,15 +89,10 @@ def train_q_learning(env: VoipRoutingEnv, n_episodes: int = 500, seed: int = 42)
     return agent
 
 
+# Навчає лінійний контекстний бандит
 def train_contextual_bandit(
     env: VoipRoutingEnv, n_episodes: int = 500, seed: int = 42
 ) -> ContextualBanditAgent:
-    """
-    Навчає лінійний contextual bandit (agents/contextual_bandit.py).
-    На відміну від tabular Q-learning, оцінює кожен carrier за його ВЛАСНИМИ
-    ознаками через спільні ваги — тому узагальнює навіть коли carrier_id
-    не має стабільного значення між епізодами (профілі regenerated щораз).
-    """
     agent = ContextualBanditAgent(n_carriers=env.n_carriers, seed=seed)
 
     for ep in range(n_episodes):
@@ -130,13 +110,10 @@ def train_contextual_bandit(
     return agent
 
 
+# Навчає DQN агента на n_episodes епізодах
 def train_dqn(
     env: VoipRoutingEnv, n_episodes: int = 300, seed: int = 42, architecture: str = "mlp"
 ) -> tuple[DQNAgent, list[float]]:
-    """
-    Навчає DQN агента на n_episodes епізодах.
-    Повертає агента і криву loss (для графіків збіжності, п.3.8).
-    """
     obs_dim = env.observation_space.shape[0]
     agent = DQNAgent(obs_dim=obs_dim, n_actions=env.n_carriers, seed=seed, architecture=architecture)
     loss_history = []
@@ -162,7 +139,7 @@ def train_dqn(
 def main():
     N_CARRIERS = 15
     EPISODE_LENGTH = 200
-    N_EVAL_EPISODES = 30  # з повторами для перевірки статистичної значущості (п.3.4-3.5)
+    N_EVAL_EPISODES = 30  # з повторами для перевірки статистичної значущості
 
     weights = RewardWeights()
     env = VoipRoutingEnv(n_carriers=N_CARRIERS, episode_length=EPISODE_LENGTH, seed=0, reward_weights=weights)
@@ -204,7 +181,7 @@ def main():
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=2)
 
-    # Зберігаємо криву збіжності DQN окремо (для графіків, п.3.8)
+    # Зберігаємо криву збіжності DQN окремо (для графіків)
     loss_path = RESULTS_DIR / "dqn_loss_history.json"
     with open(loss_path, "w", encoding="utf-8") as f:
         json.dump(dqn_loss_history, f)

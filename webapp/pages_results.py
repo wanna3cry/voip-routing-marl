@@ -1,4 +1,4 @@
-"""Сторінки результатів експериментів."""
+# Сторінки результатів експериментів
 from __future__ import annotations
 
 import altair as alt
@@ -24,8 +24,8 @@ def metrics_table(rows: dict[str, dict]) -> pd.DataFrame:
     return df.sort_values("результат, ц/виклик", ascending=False)
 
 
+# Таблиця з форматуванням: частки у відсотках, решта з двома знаками
 def table(df: pd.DataFrame, height: int | None = None):
-    """Таблиця з форматуванням: частки у відсотках, решта з двома знаками."""
     cfg = {c: st.column_config.NumberColumn(c, format="percent") for c in df.columns if c in SHARE_COLUMNS}
     for c in df.columns:
         if c not in cfg and pd.api.types.is_float_dtype(df[c]):
@@ -48,7 +48,7 @@ def paired_table(stats: dict, prefix: str = "ippo_stochastic_vs_") -> pd.DataFra
     return pd.DataFrame(rows).set_index("порівняння")
 
 
-# ---------------------------------------------------------------- 30 напрямків
+# 30 напрямків
 
 def page_multi():
     header("30 напрямків, 25 carriers", "30 нових ринків (seeds 1000-1029), однакових для всіх стратегій")
@@ -143,7 +143,7 @@ def page_multi():
                                        if n in stat}).T.style.format("{:.1%}"), width="stretch")
 
 
-# ---------------------------------------------------------------- 1 напрямок
+# 1 напрямок
 
 def page_single():
     header("1 напрямок, 15 carriers", "одноагентні методи, 30 нових ринків")
@@ -172,7 +172,7 @@ def page_single():
         show(line_chart(d, "оновлення", "loss", "серія", height=240))
 
 
-# ---------------------------------------------------------------- сценарії
+# сценарії
 
 SCENARIO_TEXT = {"stationary": "Стаціонарний трафік", "quality_drop": "Деградація якості (крок 100)",
                  "peak_load": "Пікове навантаження (кроки 50-149)"}
@@ -249,7 +249,7 @@ def page_scenarios():
                          column_config={"частка виявлених": st.column_config.NumberColumn(format="percent")})
 
 
-# ---------------------------------------------------------------- walk-forward
+# послідовне оцінювання
 
 def page_walk_forward():
     header("Walk-forward", "один ринок живе 16 днів; модель навчається лише на минулих днях і оцінюється на наступному")
@@ -281,7 +281,7 @@ def page_walk_forward():
                  width="stretch")
 
 
-# ---------------------------------------------------------------- чутливість
+# чутливість
 
 def page_sensitivity():
     header("Чутливість", "IPPO навчено з нуля 200 епізодів для кожної конфігурації; оцінка на тих самих 30 ринках")
@@ -321,7 +321,7 @@ def page_sensitivity():
             "network_fail_rate": "збої мережі"}))
 
 
-# ---------------------------------------------------------------- Парето
+# Парето
 
 def page_pareto():
     header("Маржа проти якості", "прибуток на виклик і ASR на 30 ринках; обведені точки належать Парето-фронту")

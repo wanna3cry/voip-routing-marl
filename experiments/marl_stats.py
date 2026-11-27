@@ -1,14 +1,4 @@
-"""
-Статистична значущість різниць (п.3.4-3.5 плану).
-
-Усі політики оцінені на тих самих 30 ринках (seeds 1000..1029), тому порівняння
-ПАРНЕ: для кожного ринку різниця середньої винагороди IPPO і baseline.
-Звітуємо середню різницю, 95% довірчий інтервал (t-розподіл), парний t-test
-і Wilcoxon signed-rank test (непараметричний, без припущення нормальності).
-
-Вхід: results/marl_baseline_reference.json, results/marl_final_eval.json
-Вихід: results/marl_stats.json
-"""
+# Парні статистичні тести між стратегіями
 from __future__ import annotations
 
 import sys
@@ -23,8 +13,8 @@ from scipy import stats
 RESULTS_DIR = Path(__file__).parent.parent / "results"
 
 
+# Парне порівняння a - b по ринках: середня різниця, 95% ДІ, p-values
 def paired_comparison(a: list[float], b: list[float]) -> dict:
-    """Парне порівняння a - b по ринках: середня різниця, 95% ДІ, p-values."""
     diff = np.asarray(a) - np.asarray(b)
     n = len(diff)
     mean, sem = float(diff.mean()), float(diff.std(ddof=1) / np.sqrt(n))

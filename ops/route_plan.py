@@ -1,13 +1,4 @@
-"""
-Маршрутні плани: пакетний перерахунок за розкладом (п.2.4), пріоритизація напрямків
-(п.2.5) і експорт у формат софтсвіча/білінгу (п.2.7).
-
-Маршрутний план — те, що реально завантажується в софтсвіч: для кожного префікса
-впорядкований список шлюзів (carriers) з частками трафіку. Онлайн-політика приймає
-рішення на кожен виклик, а план — це "знімок" політики, який:
-- працює як резервний, коли онлайн-сервіс недоступний або не вклався в бюджет часу;
-- експортується в софтсвіч, що не вміє звертатися до зовнішнього сервісу маршрутизації.
-"""
+# Маршрутні плани: пакетний перерахунок і експорт
 from __future__ import annotations
 
 import csv
@@ -47,18 +38,17 @@ class RoutePlan:
     recomputed: list[str] = field(default_factory=list)   # напрямки, перераховані в цій версії
 
     def chains(self) -> dict[str, list[int]]:
-        """Напрямок -> ланцюжок carriers за пріоритетом (резервний план для онлайн-селектора)."""
         out: dict[str, list[int]] = {}
         for e in sorted(self.entries, key=lambda e: (e.direction, e.priority)):
             out.setdefault(e.direction, []).append(e.carrier_id)
         return out
 
-    # ---------------------------------------------------------------- експорт (п.2.7)
+    # експорт
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, indent=1)
 
+    # Узагальнена LCR-таблиця: prefix;priority;gateway;share;rate
     def to_csv(self) -> str:
-        """Узагальнена LCR-таблиця: prefix;priority;gateway;share;rate — імпортується білінгом/софтсвічем."""
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")
         w.writerow(["prefix", "direction_name", "priority", "gateway", "share_percent", "vendor_rate_eur_min",
@@ -68,13 +58,8 @@ class RoutePlan:
                         f"{e.price_eur_per_min:.5f}", round(e.expected_asr, 3), self.version, self.created_at])
         return buf.getvalue()
 
+    # Таблиця dr_rules модуля drouting (Kamailio/OpenSIPS)
     def to_kamailio_dr_rules(self, group_id: int = 1) -> str:
-        """
-        Таблиця dr_rules модуля drouting (Kamailio/OpenSIPS):
-        ruleid, groupid, prefix, timerec, priority, routeid, gwlist, description.
-        gwlist — шлюзи через кому в порядку спроб (основний, резервні); "=" між шлюзом і вагою
-        не використовуємо, бо порядок задає ланцюжок failover.
-        """
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(["ruleid", "groupid", "prefix", "timerec", "priority", "routeid", "gwlist", "description"])
@@ -86,19 +71,16 @@ class RoutePlan:
         return buf.getvalue()
 
 
+# Версія моделі для плану й аудиту: перші 12 символів sha256 файлу ваг
 def model_fingerprint(path) -> str:
-    """Версія моделі для плану й аудиту: перші 12 символів sha256 файлу ваг."""
     try:
         return hashlib.sha256(open(path, "rb").read()).hexdigest()[:12]
     except OSError:
         return "heuristic"
 
 
+# Пріоритет перерахунку напрямку
 def direction_priority(volume: dict[str, float], asr_history: dict[str, list[float]]) -> dict[str, float]:
-    """
-    Пріоритет перерахунку напрямку (п.2.5): частка трафіку * (1 + коефіцієнт варіації ASR).
-    Великі і нестабільні напрямки перераховуються першими.
-    """
     total = sum(volume.values()) or 1.0
     out = {}
     for d, v in volume.items():
@@ -116,7 +98,6 @@ def build_entries(
     chain_length: int,
     constraints: ContractConstraints | None = None,
 ) -> list[PlanEntry]:
-    """Рядки плану для одного напрямку: топ-k carriers за ймовірністю політики, частки перенормовані."""
     n = len(probs)
     asr = obs.reshape(n, N_FEATURES)[:, 1]
     p = apply_constraints(probs, asr, direction, constraints)
@@ -127,13 +108,8 @@ def build_entries(
             for rank, (c, s) in enumerate(zip(top, shares))]
 
 
+# Пакетний перерахунок плану за розкладом
 class BatchReplanner:
-    """
-    Пакетний перерахунок плану за розкладом (п.2.4): кожні interval_steps кроків
-    (у продакшні — за cron, напр. кожні 15 хв) перераховуються не всі напрямки,
-    а max_directions найпріоритетніших (п.2.5); решта зберігає попередні рядки.
-    """
-
     def __init__(self, scorer, prices: np.ndarray, model_version: str, interval_steps: int = 25,
                  max_directions: int = 10, chain_length: int = 3, constraints: ContractConstraints | None = None):
         self.scorer, self.prices, self.model_version = scorer, prices, model_version
@@ -144,11 +120,8 @@ class BatchReplanner:
         self.asr_history: dict[str, list[float]] = {}
         self.history: list[dict] = []
 
+    # Накопичує обсяг і ASR напрямків з результатів викликів
     def observe(self, infos: dict, traffic_weight: dict[str, float] | None = None):
-        """
-        Накопичує обсяг і ASR напрямків з результатів викликів. traffic_weight — скільки
-        реальних викликів представляє один виклик симуляції (напрямки різні за обсягом).
-        """
         for d, info in infos.items():
             self.volume[d] = self.volume.get(d, 0.0) + (traffic_weight or {}).get(d, 1.0)
             hist = self.asr_history.setdefault(d, [])
@@ -159,7 +132,6 @@ class BatchReplanner:
         return self.plan is None or step % self.interval_steps == 0
 
     def replan(self, step: int, observations: dict[str, np.ndarray], force_all: bool = False) -> RoutePlan:
-        """Нова версія плану; перший план (або force_all) рахується для всіх напрямків."""
         agents = list(observations)
         if self.plan is None or force_all:
             chosen = agents

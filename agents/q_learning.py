@@ -1,24 +1,11 @@
-"""
-Tabular Q-learning агент для задачі маршрутизації.
-
-Оскільки повний state space continuous, застосовуємо дискретизацію
-(binning) по кожній ознаці — стандартний прийом для tabular-методів
-на неперервних просторах станів.
-"""
+# Табличний Q-learning з дискретизацією стану
 from __future__ import annotations
 
 import numpy as np
 
 
+# Q-learning з epsilon-greedy дослідженням і дискретизацією стану
 class QLearningAgent:
-    """
-    Q-learning з epsilon-greedy дослідженням і дискретизацією стану.
-
-    Q-таблиця: shape (n_bins^n_features_per_carrier, n_carriers)
-    Для компактності дискретизуємо лише ключові ознаки обраного carrier
-    (спрощення: використовуємо агреговані ознаки замість повного state).
-    """
-
     def __init__(
         self,
         n_carriers: int,
@@ -42,8 +29,8 @@ class QLearningAgent:
         # Дискретний стан: середній ASR (bin) x середня ціна (bin) -> n_bins^2 станів
         self.q_table = np.zeros((n_bins, n_bins, n_carriers), dtype=np.float32)
 
+    # Агрегує continuous obs у два discrete-індекси: (price_bin, asr_bin)
     def _discretize_state(self, obs: np.ndarray) -> tuple[int, int]:
-        """Агрегує continuous obs у два discrete-індекси: (price_bin, asr_bin)."""
         obs_matrix = obs.reshape(self.n_carriers, 5)
         avg_price = float(np.mean(obs_matrix[:, 0]))
         avg_asr = float(np.mean(obs_matrix[:, 1]))
@@ -52,8 +39,8 @@ class QLearningAgent:
         asr_bin = min(int(avg_asr * self.n_bins), self.n_bins - 1)
         return price_bin, asr_bin
 
+    # Epsilon-greedy вибір дії
     def act(self, obs: np.ndarray, training: bool = True) -> int:
-        """Epsilon-greedy вибір дії."""
         if training and self._rng.random() < self.epsilon:
             return int(self._rng.integers(0, self.n_carriers))
 
@@ -68,7 +55,6 @@ class QLearningAgent:
         next_obs: np.ndarray,
         done: bool,
     ):
-        """Стандартне Q-learning оновлення: Q(s,a) += lr * (r + gamma * max Q(s') - Q(s,a))"""
         price_bin, asr_bin = self._discretize_state(obs)
         next_price_bin, next_asr_bin = self._discretize_state(next_obs)
 
@@ -82,5 +68,4 @@ class QLearningAgent:
         self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
 
     def reset(self):
-        """Скидає лише epsilon для нового запуску оцінювання (Q-таблиця зберігається)."""
         pass

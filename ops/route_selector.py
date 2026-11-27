@@ -1,12 +1,4 @@
-"""
-Онлайн-вибір маршруту в межах часового бюджету (п.2.1) з резервними ланцюжками (п.2.3).
-
-Для кожного виклику напрямку формується ранжований ланцюжок carriers:
-основний маршрут (вибір політики) + резервні (наступні за ймовірністю політики).
-Якщо інференс політики не вклався в бюджет часу (софтсвіч чекає відповідь
-обмежений час), рішення береться з резервного плану: останнього пакетного плану
-маршрутів (п.2.4) або LCR з порогом ASR, порахованого з того самого спостереження.
-"""
+# Онлайн-вибір маршруту з резервним ланцюжком
 from __future__ import annotations
 
 import time
@@ -38,9 +30,8 @@ class RouteDecision:
         return self.chain[0]
 
 
+# Політика IPPO як функція спостереження -> розподіл над carriers
 class IPPOScorer:
-    """Політика IPPO як функція спостереження -> розподіл над carriers."""
-
     def __init__(self, agent, agent_names: list[str]):
         from agents.ippo import make_agent_obs
         self.agent, self._make = agent, make_agent_obs
@@ -53,7 +44,6 @@ class IPPOScorer:
 
 
 def floor_lcr_chain(obs: np.ndarray, n_carriers: int, asr_floor: float = 0.55, length: int = 3) -> list[int]:
-    """Резервний ланцюжок: carriers з ASR не нижче порогу за зростанням ціни, далі решта за ціною."""
     m = obs.reshape(n_carriers, N_FEATURES)
     cost, asr = m[:, 0], m[:, 1]
     passing = asr >= asr_floor
@@ -90,7 +80,6 @@ class OnlineRouteSelector:
         return self.fallback_plan.get(agent) or floor_lcr_chain(obs, self.n_carriers, length=self.chain_length)
 
     def decide(self, observations: dict[str, np.ndarray]) -> dict[str, RouteDecision]:
-        """Рішення для всіх напрямків, що мають виклик на цьому кроці (один пакет інференсу)."""
         agents = list(observations)
         started = time.perf_counter()
         probs = self.scorer.probs(observations)
@@ -120,12 +109,12 @@ class OnlineRouteSelector:
         self.stats["latency_ms"].append(latency)
         return decisions
 
+    # Рішення -> запити до середовища/координатора пулу
     @staticmethod
     def to_actions(decisions: dict[str, RouteDecision]) -> dict[str, RouteRequest]:
-        """Рішення -> запити до середовища/координатора пулу."""
         return {a: RouteRequest(d.chain, d.bid) for a, d in decisions.items()}
 
+    # Фактичні маршрути після кроку (для обліку зобов'язань за обсягом)
     def record(self, infos: dict):
-        """Фактичні маршрути після кроку (для обліку зобов'язань за обсягом)."""
         for info in infos.values():
             self.tracker.record(info["carrier_id"])

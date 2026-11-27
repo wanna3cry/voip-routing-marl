@@ -1,15 +1,4 @@
-"""
-Аналіз чутливості до ваг функції винагороди і гіперпараметрів IPPO (п.3.6 плану).
-
-Кожна конфігурація: IPPO навчається з нуля 200 епізодів (ринки seeds 0..199, seed 42),
-оцінка на тих самих 30 нових ринках (seeds 1000..1029), що й основний експеримент.
-Для конфігурацій з іншими вагами винагороди LCR з порогом ASR і oracle
-оцінюються за ТИМИ САМИМИ вагами, тож перевага IPPO порівнюється чесно.
-Прибуток, ASR і частка збоїв від ваг не залежать — вони потрібні для Парето (п.3.7).
-
-Запуск: python experiments/sensitivity.py [назва_конфігурації ...]  (без аргументів — усі)
-Вихід: results/sensitivity/<назва>.json, зведення — results/sensitivity_summary.json
-"""
+# Аналіз чутливості до ваг винагороди і гіперпараметрів IPPO
 from __future__ import annotations
 
 import json
@@ -51,7 +40,6 @@ def make_env(weights: RewardWeights) -> MultiDirectionRoutingEnv:
 
 
 def heuristic_eval(weights: RewardWeights, kind: str) -> dict:
-    """LCR з порогом або oracle за заданими вагами (oracle змінює рішення разом із вагами)."""
     env = make_env(weights)
     if kind == "floor":
         policy = QualityFloorLCRAgent(env)
@@ -81,8 +69,8 @@ def run(name: str):
           flush=True)
 
 
+# Зведена таблиця з усіх наявних results/sensitivity/*.json
 def summarize():
-    """Зведена таблиця з усіх наявних results/sensitivity/*.json."""
     rows = []
     default_floor = None
     base = RESULTS_DIR / "marl_baseline_reference.json"

@@ -1,4 +1,4 @@
-"""Тести операційної частини: сценарії, протокол узгодження, обмеження, план, аудит, аномалії, HITL, API."""
+# Тести операційної частини
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,9 +19,8 @@ from ops.route_selector import SOURCE_POLICY, SOURCE_TIMEOUT, OnlineRouteSelecto
 MODEL = Path(__file__).parent.parent / "results" / "marl_final_agent.pt"
 
 
+# Політика-заглушка: рівномірний розподіл (тести без torch)
 class UniformScorer:
-    """Політика-заглушка: рівномірний розподіл (тести без torch)."""
-
     def __init__(self, n):
         self.n = n
 
@@ -29,10 +28,9 @@ class UniformScorer:
         return np.full((len(observations), self.n), 1.0 / self.n)
 
 
-# ---------------------------------------------------------------- середовище
+# середовище
 
 def test_route_request_equals_plain_action():
-    """RouteRequest з одним carrier дає той самий результат, що й ціле число (поведінка за замовчуванням не змінилась)."""
     results = []
     for wrap in (False, True):
         env = MultiDirectionRoutingEnv(n_directions=4, n_carriers=6, episode_length=10, seed=3)
@@ -74,7 +72,6 @@ def test_peak_load_halves_capacity_in_window():
 
 
 def test_arbiter_serves_higher_bid_first():
-    """Квота 1 на carrier 0: з координатором пулу його отримує запит з більшою ставкою."""
     wins = 0
     for seed in range(20):
         env = MultiDirectionRoutingEnv(n_directions=2, n_carriers=3, episode_length=5, seed=seed,
@@ -101,7 +98,7 @@ def test_custom_market_option():
     assert env.retail_rates == {"direction_0": 0.5, "direction_1": 0.6}
 
 
-# ---------------------------------------------------------------- метрики CDR
+# метрики CDR
 
 def test_aggregate_cdr_definitions():
     cdr = pd.DataFrame({"carrier_id": [1, 1, 1, 1], "outcome": ["answered", "no_answer", "network_fail", "answered"],
@@ -122,7 +119,7 @@ def test_rolling_monitor_window():
     assert np.isnan(snap.loc[1, "ASR"])
 
 
-# ---------------------------------------------------------------- обмеження
+# обмеження
 
 def test_constraints_block_floor_pin():
     probs = np.array([0.7, 0.2, 0.1])
@@ -135,7 +132,6 @@ def test_constraints_block_floor_pin():
 
 
 def test_commitment_reaches_target():
-    """Зобов'язання 10% на carrier, якого політика не обирає: фактична частка наближається до цілі."""
     rng = np.random.default_rng(0)
     probs = np.array([0.98, 0.01, 0.01])
     c = ContractConstraints(commitments={2: 0.10})
@@ -146,7 +142,7 @@ def test_commitment_reaches_target():
     assert tracker.fulfilment({2: 0.10})[2] > 0.9
 
 
-# ---------------------------------------------------------------- селектор і план
+# селектор і план
 
 def _obs(env):
     obs, _ = env.reset(seed=4)
@@ -182,7 +178,7 @@ def test_plan_exports_and_priority():
     assert plan2.version == 2 and len(plan2.recomputed) == 2
 
 
-# ---------------------------------------------------------------- аудит
+# аудит
 
 @pytest.mark.skipif(not MODEL.exists(), reason="немає навченої моделі")
 def test_audit_replay_reproduces_decisions(tmp_path):
@@ -206,7 +202,7 @@ def test_audit_replay_reproduces_decisions(tmp_path):
     assert not replay_check(records[0], scorer)
 
 
-# ---------------------------------------------------------------- аномалії
+# аномалії
 
 def _infos(carrier, fail_p, rng, pdd=2000):
     return {"d": {"carrier_id": carrier, "network_fail": rng.random() < fail_p, "pdd": pdd,
@@ -234,7 +230,7 @@ def test_measured_ner_drop_detected():
     assert [a.entity for a in alerts] == ["carrier 1"]
 
 
-# ---------------------------------------------------------------- HITL і економіка
+# HITL і економіка
 
 def test_feedback_reconstructs_constraints():
     store = FeedbackStore()
@@ -259,7 +255,7 @@ def test_economic_effect_formula():
     assert e.relative_uplift == pytest.approx(0.4)
 
 
-# ---------------------------------------------------------------- дообучення і API
+# дообучення і API
 
 @pytest.mark.skipif(not MODEL.exists(), reason="немає навченої моделі")
 def test_incremental_update_and_rollback():

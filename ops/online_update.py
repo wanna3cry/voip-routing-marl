@@ -1,12 +1,4 @@
-"""
-Інкрементальне оновлення політики за результатами викликів (п.2.2 плану).
-
-Політика в продакшні не перенавчається з нуля: результати викликів (CDR) накопичуються
-у вікні, і кожні update_every кроків виконується коротке PPO-оновлення на цьому вікні
-з меншим кроком навчання. Захист від деградації (champion/challenger у мініатюрі):
-- якщо оновлення змістило політику занадто сильно (approx KL > max_kl) — відкат;
-- зберігається копія ваг до оновлення, тож відкат можна зробити і вручну з панелі.
-"""
+# Інкрементальне донавчання політики за результатами викликів
 from __future__ import annotations
 
 import copy
@@ -29,7 +21,6 @@ class IncrementalUpdater:
                 g["lr"] *= lr_scale
 
     def record(self, obs_batch: np.ndarray, actions: np.ndarray, rewards: np.ndarray, next_obs_batch: np.ndarray):
-        """Один крок: спостереження всіх напрямків, фактично використані carriers, винагороди."""
         log_probs = self.agent.log_prob_batch(obs_batch, actions)
         values = self.agent.value_batch(obs_batch)
         self.buffer.add_step(obs_batch, actions, log_probs, values, rewards, np.zeros(len(actions)))

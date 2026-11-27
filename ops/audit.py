@@ -1,12 +1,4 @@
-"""
-Журнал рішень для аудиту і відтворюваності (п.2.8 плану).
-
-Кожне рішення — рядок JSON Lines: хто/коли/чим вирішив (версія моделі, seed ринку, крок),
-що бачив (спостереження у base64 float32 + його хеш), що обрав (ланцюжок, розподіл,
-джерело рішення, час), що вийшло (результат виклику, прибуток).
-replay_check перераховує рішення тією самою моделлю зі збереженого спостереження
-і перевіряє, що розподіл і детермінований вибір збігаються — тобто рішення відтворюване.
-"""
+# Журнал рішень для аудиту і відтворюваності
 from __future__ import annotations
 
 import base64
@@ -35,7 +27,6 @@ class AuditLog:
         self._by_id: dict[str, dict] = {}
 
     def log_decision(self, step: int, decision, obs: np.ndarray) -> str:
-        """Записує рішення; повертає decision_id для подальшої прив'язки результату."""
         obs32 = np.asarray(obs, dtype=np.float32)
         record = {
             "decision_id": uuid.uuid4().hex[:16],
@@ -56,8 +47,8 @@ class AuditLog:
         self._by_id[record["decision_id"]] = record
         return record["decision_id"]
 
+    # Доповнює рішення фактичним результатом виклику
     def log_outcome(self, decision_id: str, info: dict, reward: float):
-        """Доповнює рішення фактичним результатом виклику."""
         rec = self._by_id.get(decision_id)
         if rec is None:
             return
@@ -77,11 +68,8 @@ class AuditLog:
             return [json.loads(line) for line in f if line.strip()]
 
 
+# Відтворює рішення з журналу
 def replay_check(record: dict, scorer, tolerance: float = 1e-4) -> bool:
-    """
-    Відтворює рішення з журналу: той самий scorer на збереженому спостереженні має дати
-    той самий розподіл (до округлення журналу). Рішення резервного плану не перевіряються.
-    """
     if not record.get("policy_probs"):
         return True
     obs = decode_obs(record["obs_b64"])

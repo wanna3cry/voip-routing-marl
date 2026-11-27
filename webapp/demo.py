@@ -1,11 +1,4 @@
-"""
-Логіка інтерактивних демонстрацій для комісії (без Streamlit, щоб її можна було тестувати).
-
-1. live_training — навчання IPPO "наживо" на зменшеному ринку: після кожного епізоду
-   повертає прибуток IPPO і прибуток евристик на ТОМУ САМОМУ ринку.
-2. SideBySideSimulation — навчена модель (results/marl_final_agent.pt) і обрана
-   евристика маршрутизують виклики на однакових ринках крок за кроком.
-"""
+# Логіка інтерактивних демонстрацій
 from __future__ import annotations
 
 import sys
@@ -29,7 +22,6 @@ LIVE_MARKET_OFFSET = 200_000   # ринки демо не перетинають
 
 
 def heuristic_episode(name: str, n_directions: int, n_carriers: int, episode_length: int, market_seed: int) -> float:
-    """Середня винагорода (ц/виклик) евристики за один епізод на заданому ринку."""
     env = MultiDirectionRoutingEnv(n_directions=n_directions, n_carriers=n_carriers,
                                    episode_length=episode_length, seed=market_seed)
     observations, _ = env.reset(seed=market_seed)
@@ -42,6 +34,7 @@ def heuristic_episode(name: str, n_directions: int, n_carriers: int, episode_len
     return float(np.mean(rewards))
 
 
+# Навчає IPPO з нуля і після кожного епізоду повертає словник
 def live_training(
     n_directions: int = 6,
     n_carriers: int = 10,
@@ -49,12 +42,6 @@ def live_training(
     n_episodes: int = 80,
     seed: int = 0,
 ) -> Iterator[dict]:
-    """
-    Навчає IPPO з нуля і після кожного епізоду повертає словник:
-    episode, ippo, lcr, lcr_floor (ц/виклик на однаковому ринку), entropy.
-    Менший batch_size, ніж в основному експерименті: у маленькому ринку за епізод
-    лише n_directions * episode_length переходів.
-    """
     import torch
     from agents.ippo import IPPOAgent, RolloutBuffer, make_agent_obs
 
@@ -90,21 +77,16 @@ def live_training(
         }
 
 
+# Навчена модель IPPO або None, якщо файлу немає
 def load_trained_agent(path: Path):
-    """Навчена модель IPPO або None, якщо файлу немає."""
     if not Path(path).exists():
         return None
     from agents.ippo import IPPOAgent
     return IPPOAgent.from_checkpoint(path)
 
 
+# Два однакові ринки (той самий seed)
 class SideBySideSimulation:
-    """
-    Два однакові ринки (той самий seed): на одному маршрутизує навчена модель IPPO,
-    на іншому обрана евристика. Збирає накопичений прибуток, ASR, failover і
-    завантаження carriers після кожного кроку.
-    """
-
     def __init__(self, agent, baseline_name: str, market_seed: int, episode_length: int = 200):
         from agents.ippo import make_agent_obs
         self._make_agent_obs = make_agent_obs
@@ -160,8 +142,8 @@ class SideBySideSimulation:
                 f"{self.baseline_name}, €": self.totals["b"]["reward_cents"] / 100,
             })
 
+    # Підсумкові показники обох стратегій на поточний момент
     def summary(self) -> pd.DataFrame:
-        """Підсумкові показники обох стратегій на поточний момент."""
         rows = []
         for key, name in (("rl", "IPPO"), ("b", self.baseline_name)):
             t = self.totals[key]
@@ -178,7 +160,6 @@ class SideBySideSimulation:
         return pd.DataFrame(rows).set_index("стратегія")
 
     def carriers_table(self) -> pd.DataFrame:
-        """Стан пулу carriers: ціна, базова якість, завантаження і кількість викликів у кожній стратегії."""
         rows = []
         for i, p in enumerate(self.env_rl.carrier_profiles):
             rows.append({

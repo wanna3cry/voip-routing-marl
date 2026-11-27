@@ -1,4 +1,4 @@
-"""Спільні елементи інтерфейсу: назви стратегій, кольори, завантаження результатів, графіки Altair."""
+# Спільні елементи інтерфейсу
 from __future__ import annotations
 
 import json
@@ -40,9 +40,9 @@ def label(name: str) -> str:
     return LABELS.get(name, name)
 
 
+# Читає results/<name> з кешуванням
 @st.cache_data(show_spinner=False)
 def read_json(name: str, mtime: float = 0.0):
-    """Читає results/<name>; mtime у ключі кешу — оновлення файлу скидає кеш."""
     path = RESULTS / name
     if not path.exists():
         return None
@@ -68,7 +68,7 @@ def pct(x: float) -> str:
     return f"{100 * x:.1f}%"
 
 
-# ---------------------------------------------------------------- графіки
+# графіки
 
 def _base(chart: alt.Chart, height: int) -> alt.Chart:
     return chart.properties(height=height).configure_axis(
@@ -76,9 +76,9 @@ def _base(chart: alt.Chart, height: int) -> alt.Chart:
     ).configure_view(strokeWidth=0).configure_legend(labelFontSize=11, titleFontSize=11, orient="bottom")
 
 
+# Стовпчики з підписами значень
 def bar_chart(df: pd.DataFrame, x: str, y: str, highlight: list[str] | None = None, height: int = 320,
               fmt: str = ".2f", horizontal: bool = True) -> alt.Chart:
-    """Стовпчики з підписами значень; highlight — підсвічені категорії."""
     d = df.copy()
     d["_color"] = d[x].isin(highlight or []).map({True: "виділено", False: "інші"})
     color = alt.Color("_color:N", scale=alt.Scale(domain=["виділено", "інші"], range=[MAIN, GREY]), legend=None)
@@ -99,9 +99,9 @@ def bar_chart(df: pd.DataFrame, x: str, y: str, highlight: list[str] | None = No
     return _base(alt.layer(bars, text), h)
 
 
+# Лінії по серіях (довгий формат)
 def line_chart(df: pd.DataFrame, x: str, y: str, series: str, height: int = 320, rules: list[float] | None = None,
                y_title: str | None = None, x_title: str | None = None, dashed: list[str] | None = None) -> alt.Chart:
-    """Лінії по серіях (довгий формат); rules — вертикальні позначки подій."""
     integer_x = pd.api.types.is_integer_dtype(df[x]) or bool((df[x] % 1 == 0).all())
     axis_x = alt.Axis(tickCount=10, format="d", tickMinStep=1) if integer_x else alt.Axis(tickCount=10)
     enc = dict(x=alt.X(f"{x}:Q", title=x_title or x, axis=axis_x), y=alt.Y(f"{y}:Q", title=y_title or y, scale=alt.Scale(zero=False)),
@@ -110,7 +110,7 @@ def line_chart(df: pd.DataFrame, x: str, y: str, series: str, height: int = 320,
     if dashed:
         enc["strokeDash"] = alt.condition(alt.FieldOneOfPredicate(field=series, oneOf=dashed),
                                           alt.value([5, 4]), alt.value([1, 0]))
-    few_points = df[x].nunique() <= 30            # мало точок — показуємо маркери
+    few_points = df[x].nunique() <= 30            # мало точок, показуємо маркери
     layers = [alt.Chart(df).mark_line(strokeWidth=2, point=few_points).encode(**enc)]
     if rules:
         layers.append(alt.Chart(pd.DataFrame({x: rules})).mark_rule(color="#888", strokeDash=[4, 4]).encode(x=f"{x}:Q"))
@@ -121,11 +121,11 @@ def show(chart: alt.Chart):
     st.altair_chart(chart, width="stretch")
 
 
+# Ряд карток: (назва, значення, підпис-дельта або None)
 def metric_row(items: list[tuple[str, str, str | None]]):
-    """Ряд карток: (назва, значення, підпис-дельта або None)."""
     cols = st.columns(len(items))
     for col, (name, value, delta) in zip(cols, items):
-        # підпис зі знаком — зміна (зелена/червона стрілка); інакше — нейтральна довідка без стрілки
+        # підпис зі знаком показуємо стрілкою, інакше без стрілки
         signed = bool(delta) and delta.lstrip()[:1] in ("+", "-", "−")
         col.metric(name, value, delta, border=True, delta_color="normal" if signed else "off",
                    delta_arrow="auto" if signed else "off")

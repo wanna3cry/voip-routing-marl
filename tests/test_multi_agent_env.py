@@ -1,4 +1,4 @@
-"""Юніт-тести для MultiDirectionRoutingEnv."""
+# Тести мультиагентного середовища
 import numpy as np
 
 from env.multi_agent_env import MultiDirectionRoutingEnv
@@ -21,8 +21,8 @@ def test_step_all_agents():
     assert all(isinstance(r, float) for r in rewards.values())
 
 
+# При малій квоті на carrier 0 очікуємо failover на інший carrier
 def test_quota_failover_triggers():
-    """При малій квоті на carrier 0 очікуємо failover на інший carrier."""
     env = MultiDirectionRoutingEnv(
         n_directions=5, n_carriers=5, episode_length=20, seed=2,
         carrier_quotas={0: 1, 1: 100, 2: 100, 3: 100, 4: 100},

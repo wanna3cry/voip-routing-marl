@@ -1,32 +1,4 @@
-"""
-IPPO (Independent Proximal Policy Optimization) з parameter sharing —
-основний MARL-алгоритм для мультиагентної задачі маршрутизації.
-
-Ключові рішення (кожне виправляє конкретну проблему попередньої версії):
-
-1. Per-agent GAE. Траєкторії зберігаються як масиви (T, n_agents), і GAE
-   рахується вздовж часу ОКРЕМО для кожного агента. У плоскому буфері
-   переходи 30 агентів перемішані, і bootstrap брав V(s) сусіднього агента
-   на тому ж кроці замість V(s') цього агента на наступному.
-
-2. Окремі actor і critic. Спільний trunk + глобальний clip_grad_norm
-   призводили до того, що великий градієнт value loss "з'їдав" увесь
-   бюджет норми, і політика майже не оновлювалась.
-
-3. Нормалізація value-таргетів (running mean/std, як ValueNorm у MAPPO,
-   Yu et al. 2022): critic прогнозує нормалізоване значення, GAE рахується
-   на денормалізованому.
-
-4. Перестановочно-еквіваріантна (permutation-equivariant) політика: одна
-   спільна мережа оцінює КОЖЕН carrier за його власними ознаками + контекстом
-   усього пулу (DeepSets, Zaheer et al. 2017). Carriers між епізодами
-   повністю нові, тому має значення не "carrier №7", а його ознаки — це
-   той самий принцип, що зробив contextual bandit сильнішим за tabular
-   Q-learning, але з нелінійною оцінкою і врахуванням пулу.
-
-Parameter sharing між напрямками + embedding ідентифікатора агента
-(Yu et al. 2022; de Witt et al. 2020 — IPPO як сильний baseline для MARL).
-"""
+# IPPO зі спільними параметрами: еквіваріантний актор і критик
 from __future__ import annotations
 
 import numpy as np
@@ -39,15 +11,13 @@ N_CARRIER_FEATURES = 5
 
 
 def _split_obs(obs: torch.Tensor, n_carriers: int) -> tuple[torch.Tensor, torch.Tensor]:
-    """Плаский obs агента -> (ознаки carriers (B, N, 5), one-hot агента (B, n_agents))."""
     carrier_part = obs[:, : n_carriers * N_CARRIER_FEATURES]
     agent_id = obs[:, n_carriers * N_CARRIER_FEATURES :]
     return carrier_part.reshape(-1, n_carriers, N_CARRIER_FEATURES), agent_id
 
 
+# logit_j = head([φ(x_j), mean_k φ(x_k), emb(agent)])
 class EquivariantActor(nn.Module):
-    """logit_j = head([φ(x_j), mean_k φ(x_k), emb(agent)]) — одна оцінка на carrier."""
-
     def __init__(self, n_carriers: int, n_agents: int, hidden_dim: int = 64, id_dim: int = 16):
         super().__init__()
         self.n_carriers = n_carriers
@@ -72,9 +42,8 @@ class EquivariantActor(nn.Module):
         return self.head(torch.cat([h, ctx, e], dim=-1)).squeeze(-1)   # (B, N) logits
 
 
+# V(s) = MLP([mean_j ψ(x_j), max_j ψ(x_j), emb(agent)])
 class PooledCritic(nn.Module):
-    """V(s) = MLP([mean_j ψ(x_j), max_j ψ(x_j), emb(agent)]) — інваріантний до порядку carriers."""
-
     def __init__(self, n_carriers: int, n_agents: int, hidden_dim: int = 64, id_dim: int = 16):
         super().__init__()
         self.n_carriers = n_carriers
@@ -95,9 +64,8 @@ class PooledCritic(nn.Module):
         return self.head(pooled).squeeze(-1)
 
 
+# Running-статистика для нормалізації value-таргетів (ValueNorm)
 class RunningMeanStd:
-    """Running-статистика для нормалізації value-таргетів (ValueNorm)."""
-
     def __init__(self, eps: float = 1e-4):
         self.mean, self.var, self.count = 0.0, 1.0, eps
 
@@ -114,15 +82,14 @@ class RunningMeanStd:
         return float(np.sqrt(self.var) + 1e-8)
 
 
+# Траєкторії всіх агентів за епізод як масиви (T, n_agents, ...)
 class RolloutBuffer:
-    """Траєкторії всіх агентів за епізод як масиви (T, n_agents, ...) — GAE рахується per-agent."""
-
     def __init__(self):
         self.obs, self.actions, self.log_probs = [], [], []
         self.values, self.rewards, self.dones = [], [], []
 
+    # Один крок середовища для всіх агентів одночасно
     def add_step(self, obs, actions, log_probs, values, rewards, dones):
-        """Один крок середовища для всіх агентів одночасно; всі аргументи — масиви довжини n_agents."""
         self.obs.append(np.asarray(obs, dtype=np.float32))
         self.actions.append(np.asarray(actions, dtype=np.int64))
         self.log_probs.append(np.asarray(log_probs, dtype=np.float32))
@@ -136,14 +103,10 @@ class RolloutBuffer:
     def __len__(self) -> int:
         return len(self.rewards) * (len(self.rewards[0]) if self.rewards else 0)
 
+    # GAE (Schulman et al
     def compute_returns_and_advantages(
         self, last_values: np.ndarray, gamma: float, gae_lambda: float
     ) -> tuple[np.ndarray, np.ndarray]:
-        """
-        GAE (Schulman et al. 2016) вздовж осі часу, незалежно для кожного агента:
-            δ_t = r_t + γ V(s_{t+1}) (1 - done_t) - V(s_t)
-            A_t = δ_t + γ λ (1 - done_t) A_{t+1}
-        """
         rewards = np.stack(self.rewards)            # (T, n_agents)
         values = np.stack(self.values)
         dones = np.stack(self.dones)
@@ -161,8 +124,6 @@ class RolloutBuffer:
 
 
 class IPPOAgent:
-    """PPO з parameter sharing, окремими actor/critic і нормалізацією value-таргетів."""
-
     def __init__(
         self,
         n_carriers: int,
@@ -194,13 +155,12 @@ class IPPOAgent:
         self.critic_opt = optim.Adam(self.critic.parameters(), lr=critic_lr)
         self.value_norm = RunningMeanStd()
 
-    # --- inference -------------------------------------------------------
+    # inference
+    # Денормалізоване V(s) у євроцентах
     def _values(self, obs_t: torch.Tensor) -> torch.Tensor:
-        """Денормалізоване V(s) у євроцентах."""
         return self.critic(obs_t) * self.value_norm.std + self.value_norm.mean
 
     def act_batch(self, obs_batch: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Стохастичний вибір для всіх агентів одним forward pass: (actions, log_probs, values)."""
         with torch.no_grad():
             obs_t = torch.as_tensor(obs_batch, dtype=torch.float32, device=self.device)
             dist = Categorical(logits=self.actor(obs_t))
@@ -211,20 +171,20 @@ class IPPOAgent:
                 self._values(obs_t).cpu().numpy(),
             )
 
+    # Argmax по logits
     def act_batch_deterministic(self, obs_batch: np.ndarray) -> np.ndarray:
-        """Argmax по logits — без exploration (для eval)."""
         with torch.no_grad():
             obs_t = torch.as_tensor(obs_batch, dtype=torch.float32, device=self.device)
             return torch.argmax(self.actor(obs_t), dim=-1).cpu().numpy()
 
+    # Розподіл політики над carriers (B, N)
     def probs_batch(self, obs_batch: np.ndarray) -> np.ndarray:
-        """Розподіл політики над carriers (B, N) — для ланцюжків маршрутів і плану маршрутів."""
         with torch.no_grad():
             obs_t = torch.as_tensor(obs_batch, dtype=torch.float32, device=self.device)
             return torch.softmax(self.actor(obs_t), dim=-1).cpu().numpy()
 
+    # log π(a|s) поточної політики для заданих дій (онлайн-дообучення)
     def log_prob_batch(self, obs_batch: np.ndarray, actions: np.ndarray) -> np.ndarray:
-        """log π(a|s) поточної політики для заданих дій (онлайн-дообучення)."""
         with torch.no_grad():
             obs_t = torch.as_tensor(obs_batch, dtype=torch.float32, device=self.device)
             dist = Categorical(logits=self.actor(obs_t))
@@ -235,9 +195,8 @@ class IPPOAgent:
             obs_t = torch.as_tensor(obs_batch, dtype=torch.float32, device=self.device)
             return self._values(obs_t).cpu().numpy()
 
-    # --- training --------------------------------------------------------
+    # training
     def update(self, buffer: RolloutBuffer, last_values: np.ndarray) -> dict[str, float]:
-        """PPO-оновлення: clipped surrogate для actor, MSE на нормалізованих таргетах для critic."""
         returns, advantages = buffer.compute_returns_and_advantages(last_values, self.gamma, self.gae_lambda)
         advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
 
@@ -298,14 +257,13 @@ class IPPOAgent:
         }
 
     def load_state_dict(self, state: dict):
-        """Відновлює ваги actor/critic і статистику ValueNorm зі збереженого стану."""
         self.actor.load_state_dict(state["actor"])
         self.critic.load_state_dict(state["critic"])
         self.value_norm.mean, self.value_norm.var, self.value_norm.count = state["value_norm"]
 
+    # Завантажує навчену модель з results/marl_final_agent.pt (weights_only
     @classmethod
     def from_checkpoint(cls, path, device: str = "cpu") -> "IPPOAgent":
-        """Завантажує навчену модель з results/marl_final_agent.pt (weights_only — безпечне читання)."""
         state = torch.load(path, map_location=device, weights_only=True)
         agent = cls(n_carriers=int(state["n_carriers"]), n_agents=int(state["n_directions"]), device=device)
         agent.load_state_dict(state)
@@ -313,7 +271,6 @@ class IPPOAgent:
 
 
 def make_agent_obs(shared_obs: np.ndarray, agent_index: int, n_agents: int) -> np.ndarray:
-    """Доповнює спостереження напрямку one-hot ідентифікатором агента (parameter sharing)."""
     agent_id = np.zeros(n_agents, dtype=np.float32)
     agent_id[agent_index] = 1.0
     return np.concatenate([shared_obs, agent_id])

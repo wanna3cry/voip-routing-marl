@@ -1,11 +1,4 @@
-"""
-Режим human-in-the-loop (п.4.5 плану): оператор переглядає рекомендації системи і
-- приймає або відхиляє рекомендацію (зворотний зв'язок для оцінки довіри до моделі);
-- блокує carrier для напрямку або знімає блокування;
-- закріплює carrier за напрямком (ручний маршрут) або знімає закріплення.
-Усі дії зберігаються в SQLite (хто, коли, що, коментар, до якого рішення) і
-перетворюються на обмеження для онлайн-селектора і плану маршрутів.
-"""
+# Дії оператора: прийняття рекомендацій, блокування і закріплення партнерів
 from __future__ import annotations
 
 import sqlite3
@@ -58,14 +51,13 @@ class FeedbackStore:
         cols = [c[0] for c in cur.description]
         return [dict(zip(cols, r)) for r in cur.fetchall()]
 
+    # Частка прийнятих рекомендацій серед оцінених оператором
     def acceptance_rate(self) -> float | None:
-        """Частка прийнятих рекомендацій серед оцінених оператором."""
         acc, rej = (self.conn.execute("SELECT COUNT(*) FROM feedback WHERE action=?", (a,)).fetchone()[0]
                     for a in ("accept", "reject"))
         return acc / (acc + rej) if acc + rej else None
 
     def apply_to(self, constraints: ContractConstraints) -> ContractConstraints:
-        """Відтворює поточні блокування і закріплення з історії дій (в хронологічному порядку)."""
         blocked, pinned = set(), {}
         for r in reversed(self.rows(limit=100_000)):
             key = (r["direction"], r["carrier"])

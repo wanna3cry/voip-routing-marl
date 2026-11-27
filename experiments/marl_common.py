@@ -1,10 +1,4 @@
-"""
-Спільні налаштування і протокол оцінювання для мультиагентних експериментів.
-
-Усі політики (random, LCR, LCR з порогом ASR, QBR, myopic oracle, IPPO) оцінюються ОДНІЄЮ функцією
-на ОДНИХ і тих самих ринках (seeds 1000..1000+N_EVAL_EPISODES-1), яких IPPO
-не бачив під час навчання (навчання — seeds 0..N_TRAINING_EPISODES-1).
-"""
+# Спільні налаштування і протокол оцінювання мультиагентних експериментів
 from __future__ import annotations
 
 import sys
@@ -21,7 +15,7 @@ from agents.reward import RewardWeights
 RESULTS_DIR = Path(__file__).parent.parent / "results"
 RESULTS_DIR.mkdir(exist_ok=True)
 
-# --- Масштаб симуляції (однаковий для навчання і для baseline) ---
+# Масштаб симуляції (однаковий для навчання і для baseline)
 N_CARRIERS = 25
 N_DIRECTIONS = 30
 EPISODE_LENGTH = 200
@@ -47,15 +41,6 @@ def evaluate_policy(
     n_episodes: int = N_EVAL_EPISODES,
     seed_offset: int = EVAL_SEED_OFFSET,
 ) -> dict:
-    """
-    act_fn: observations -> actions для всіх живих агентів.
-    on_reset: викликається після кожного env.reset (оновити rate table тощо).
-
-    Метрики (на один виклик): mean_step_reward (євроценти), asr (частка розмов),
-    network_fail_rate (частка збоїв мережі carrier), failover_rate,
-    mean_profit_cents (прибуток без штрафів, середнє по всіх викликах; без розмови = 0),
-    loss_making_share (частка викликів через carrier, дорожчий за тариф).
-    """
     rewards, profits = [], []
     answered = network_fail = failover = loss_making = total = 0
     episode_means = []

@@ -1,18 +1,4 @@
-"""
-Walk-forward оцінювання на ринку, що змінюється в часі (п.3.3 плану).
-
-Основний протокол (нові ринки для оцінки) перевіряє узагальнення між ринками. Тут —
-інша вісь: ОДИН ринок живе багато "днів", ціни carriers дрейфують, якість коливається,
-окремі carriers отримують тимчасові провали якості з поступовим відновленням.
-Протокол: для кожного дня k модель може використовувати лише дні 1..k (донавчання на
-ринку дня k), а оцінюється на дні k+1, якого ще не бачила. Порівняння:
-- IPPO без змін (заморожена основна модель);
-- IPPO walk-forward (щодня донавчається кількома епізодами на вчорашньому ринку);
-- LCR з порогом ASR; oracle (привілейований орієнтир).
-Усе з фіксованими seeds: базові ринки 7000..7002, шум дня — seed 100*k + повтор.
-
-Вихід: results/walk_forward.json
-"""
+# Послідовне оцінювання на ринку, що змінюється
 from __future__ import annotations
 
 import json
@@ -47,7 +33,6 @@ def base_market(seed: int) -> Market:
 
 
 def next_day(market: Market, original: Market, rng: np.random.Generator) -> Market:
-    """Один день: дрейф цін, коливання якості з поверненням до норми, випадкові провали якості."""
     profiles = []
     for p, p0 in zip(market.carrier_profiles, original.carrier_profiles):
         ner = p.base_ner + 0.3 * (p0.base_ner - p.base_ner) + rng.normal(0, 0.01)
@@ -75,8 +60,8 @@ def evaluate(env, act_fn, market: Market, day: int, on_reset=None) -> float:
     return float(np.mean(rewards))
 
 
+# Донавчання на ринку минулого дня (лише минулі дані)
 def finetune(agent: IPPOAgent, env, market: Market, day: int):
-    """Донавчання на ринку минулого дня (лише минулі дані)."""
     index = {a: i for i, a in enumerate(env.possible_agents)}
     buffer = RolloutBuffer()
     for e in range(FINETUNE_EPISODES):

@@ -1,13 +1,4 @@
-"""
-Контроль договірних обмежень (п.2.6 плану) і ручних обмежень оператора (п.4.5).
-
-- квоти (максимум одночасних каналів) контролює середовище/софтсвіч: при вичерпанні — failover;
-- поріг якості: carriers з ASR нижче порогу виключаються з розподілу політики
-  (якщо поріг не проходить жоден — обмеження не застосовується, щоб не лишити напрямок без маршруту);
-- зобов'язання за обсягом (commit deals): carrier має отримати не менше частки викликів за період;
-  поки фактична частка відстає від цільової, ймовірність carrier піднімається до "ціль + відставання";
-- блокування (напрямок, carrier) і закріплення маршруту — рішення оператора з панелі (HITL).
-"""
+# Договірні обмеження і ручні обмеження оператора
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -24,8 +15,6 @@ class ContractConstraints:
 
 
 class CommitmentTracker:
-    """Фактичні обсяги по carriers за поточний період (для зобов'язань за обсягом)."""
-
     def __init__(self, n_carriers: int):
         self.counts = np.zeros(n_carriers)
 
@@ -37,12 +26,11 @@ class CommitmentTracker:
         self.counts[carrier] += 1
 
     def deficit(self, commitments: dict[int, float]) -> dict[int, float]:
-        """Відставання фактичної частки від цільової (0, якщо зобов'язання виконується)."""
         total = self.total
         return {c: max(0.0, share - (self.counts[c] / total if total else 0.0)) for c, share in commitments.items()}
 
+    # Фактична частка / цільова частка для кожного зобов'язання
     def fulfilment(self, commitments: dict[int, float]) -> dict[int, float]:
-        """Фактична частка / цільова частка для кожного зобов'язання."""
         total = max(self.total, 1.0)
         return {c: float(self.counts[c] / total / share) for c, share in commitments.items() if share > 0}
 
@@ -54,7 +42,6 @@ def apply_constraints(
     constraints: ContractConstraints | None,
     tracker: CommitmentTracker | None = None,
 ) -> np.ndarray:
-    """Коригує розподіл політики над carriers відповідно до обмежень; результат — нормований розподіл."""
     if constraints is None:
         return probs
     p = np.asarray(probs, dtype=np.float64).copy()
@@ -73,19 +60,18 @@ def apply_constraints(
     for c in constraints.commitments:
         committed[c] = allowed[c]
     if constraints.asr_floor is not None:
-        # договірне зобов'язання сильніше за внутрішній поріг якості: committed carriers лишаються доступними
+        # партнери із зобов'язаннями лишаються доступними
         quality_ok = allowed & ((asr >= constraints.asr_floor) | committed)
         if quality_ok.any():
             allowed = quality_ok
-    if not allowed.any():          # оператор заблокував усе — лишаємо політику без змін
+    if not allowed.any():          # оператор заблокував усе, лишаємо політику без змін
         return probs
 
     p = np.where(allowed, p, 0.0)
     p = p / p.sum() if p.sum() > 0 else allowed / allowed.sum()
 
     if constraints.commitments and tracker is not None:
-        # бажана ймовірність = цільова частка + поточне відставання (усуває залишкову похибку
-        # пропорційного регулювання: при відставанні carrier отримує більше за ціль, поки не наздожене)
+        # Цільова частка плюс поточне відставання
         deficit = tracker.deficit(constraints.commitments)
         desired = {c: min(constraints.commitments[c] + deficit[c], 0.9)
                    for c in constraints.commitments if allowed[c] and deficit[c] > 0}

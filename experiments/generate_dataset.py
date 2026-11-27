@@ -1,17 +1,4 @@
-"""
-Генерація великого синтетичного датасету викликів (call log) для розділу
-"Підготовка даних" (п.1.6 плану). Не залежить від torch.
-
-Гетерогенність трафіку: кожному напрямку призначається один з п'яти типів
-джерела маршрутизації (LCR / LCR з порогом ASR / QBR / random / myopic oracle) — імітує клієнтів
-з різним рівнем софістикованості власного routing.
-
-Масштаб: 40 carriers, 50 напрямків, 400 кроків, 50 епізодів
--> 50 * 400 * 50 = 1,000,000 рядків call log.
-Колонки відповідають CDR білінгової системи: тариф напрямку, ціна carrier,
-маржа, прибуток виклику, NER/ASR/ACD/PDD, failover, результат виклику
-(answered / no_answer / network_fail).
-"""
+# Генерація синтетичного датасету викликів (CDR)
 from __future__ import annotations
 
 import sys
@@ -19,7 +6,7 @@ import csv
 import time
 from pathlib import Path
 
-# Дозволяє запускати скрипт звідки завгодно — без залежності від PYTHONPATH/venv.
+# Щоб скрипт запускався з будь-якої папки
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from env.multi_agent_env import MultiDirectionRoutingEnv
@@ -31,7 +18,7 @@ from agents.reward import RewardWeights
 RESULTS_DIR = Path(__file__).parent.parent / "results"
 RESULTS_DIR.mkdir(exist_ok=True)
 
-# --- Масштаб датасету (можна перевизначити аргументом: кількість епізодів) ---
+# Масштаб датасету (кількість епізодів можна передати аргументом)
 N_CARRIERS = 40
 N_DIRECTIONS = 50
 EPISODE_LENGTH = 400

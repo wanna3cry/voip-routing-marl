@@ -1,21 +1,4 @@
-"""
-Сценарії тестування і перевірка операційних механізмів (п.3.1 плану; також п.1.5, 2.2, 2.3, 2.6, 4.6).
-
-Сценарії (env/multi_agent_env.py): stationary, quality_drop (з кроку 100 п'ять найпривабливіших
-carriers втрачають 0.2 NER і +1.5 с PDD), peak_load (кроки 50-149: ємність пулу вдвічі менша).
-Політики на тих самих 30 ринках (seeds 1000..1029):
-- евристики: LCR, LCR з порогом ASR, QBR, oracle (привілейований орієнтир);
-- IPPO як є (навчена модель, без змін);
-- IPPO + ланцюжки резервних маршрутів (failover по ланцюжку агента, п.2.3);
-- IPPO + ланцюжки + координатор пулу (аукціон за ємність, п.1.5);
-- LCR з порогом + ланцюжки (та сама механіка для евристики);
-- IPPO + інкрементальне дообучення під час роботи (п.2.2);
-- IPPO + договірні обмеження: поріг ASR 50% і зобов'язання 5% трафіку на два carriers (п.2.6).
-Для IPPO також працює детектор аномалій (п.4.6): у quality_drop рахуємо, чи і як швидко
-виявлено деградовані carriers; у stationary — хибні сповіщення.
-
-Вихід: results/scenarios.json
-"""
+# Сценарії тестування: деградація якості, пікове навантаження, дрейф ринку
 from __future__ import annotations
 
 import json
@@ -49,9 +32,8 @@ def make_env(scenario: str, coordination: str = "none") -> MultiDirectionRouting
                                     seed=SEED, scenario=scenario, coordination=coordination)
 
 
+# Середня винагорода по кроках епізоду (для графіків сценаріїв)
 class StepRecorder:
-    """Середня винагорода по кроках епізоду (для графіків сценаріїв)."""
-
     def __init__(self):
         self.sum = np.zeros(EPISODE_LENGTH)
         self.n = np.zeros(EPISODE_LENGTH)
@@ -70,7 +52,6 @@ class StepRecorder:
 
 
 def run_policy(scenario: str, name: str, agent_factory) -> dict:
-    """agent_factory(env) -> (act_fn, on_reset, on_step, extra) ; повертає метрики + криву по кроках."""
     coordination = "arbiter" if name.endswith("arbiter") else "none"
     env = make_env(scenario, coordination)
     act_fn, on_reset, on_step, extra = agent_factory(env)
@@ -95,7 +76,7 @@ def run_policy(scenario: str, name: str, agent_factory) -> dict:
     return result
 
 
-# ---------------------------------------------------------------- фабрики політик
+# фабрики політик
 
 def heuristic(cls):
     def factory(env):
@@ -120,7 +101,6 @@ def ippo_plain(agent):
 
 
 def with_detector(factory):
-    """Додає до будь-якої політики детектор аномалій (п.4.6), що спостерігає її трафік."""
     def wrapped(env):
         act, inner_reset, inner_step, inner_extra = factory(env)
         state = {"det": None, "t": 0, "found": [], "false": 0, "calls": 0, "dir_alerts": 0, "after": None}
@@ -152,12 +132,8 @@ def with_detector(factory):
     return wrapped
 
 
+# Підсумок епізоду
 def _score_detector(state: dict, env):
-    """
-    Підсумок епізоду. Деградований carrier можна виявити лише за трафіком через нього,
-    тому recall рахуємо і серед усіх деградованих, і серед тих, що після деградації
-    отримали щонайменше 30 спроб.
-    """
     degraded = set(env.degraded_carriers)
     onset = EPISODE_LENGTH // 2
     first = {}
@@ -216,13 +192,12 @@ def ippo_selector(agent, constrained: bool = False):
 
 
 def ippo_online(model_path: Path):
-    """Окрема копія моделі, яка донавчається під час роботи на всіх 30 ринках поспіль (неперервне навчання)."""
     def factory(env):
         agent = IPPOAgent.from_checkpoint(model_path)
         updater = IncrementalUpdater(agent, env.n_directions)
         index = {a: i for i, a in enumerate(env.possible_agents)}
         agents = list(env.possible_agents)
-        state = {"pending": None}   # перехід (s, a, r) чекає на s' — наступне спостереження
+        state = {"pending": None}   # перехід (s, a, r) чекає на s', наступне спостереження
 
         def act(observations):
             batch = obs_batch(observations, agents, index, env.n_directions)

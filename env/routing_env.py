@@ -1,11 +1,4 @@
-"""
-Симуляційне середовище для задачі динамічної маршрутизації VoIP-трафіку.
-
-Сумісне з Gymnasium API. Один епізод = один напрямок (destination prefix)
-з фіксованим роздрібним тарифом і своєю імовірністю відповіді абонента;
-агент на кожному кроці обирає carrier для наступного виклику. Без конкуренції
-за capacity (1 виклик/крок); конкуренцію моделює env/multi_agent_env.py.
-"""
+# Одноагентне середовище маршрутизації для одного напрямку
 from __future__ import annotations
 
 import gymnasium as gym
@@ -29,17 +22,8 @@ ACD_NORM_SEC = 600.0     # нормування ACD для спостереже�
 PDD_NORM_MS = 6000.0     # нормування PDD для спостереження
 
 
+# Спостереження (на carrier)
 class VoipRoutingEnv(gym.Env):
-    """
-    Спостереження (на carrier): [cost_ratio, ASR, ACD/600, PDD/6000, load_ratio] — 5 ознак,
-      cost_ratio = (ціна / тариф) / 2 у [0, 1]; 0.5 = нульова маржа;
-      ASR = поточний NER carrier * імовірність відповіді на цьому напрямку.
-    Повний стан = конкатенація по всіх carriers: shape (n_carriers * 5,)
-
-    Дія: Discrete(n_carriers) — індекс обраного маршруту.
-    Винагорода: прибуток/збиток виклику в євроцентах (agents/reward.py).
-    """
-
     metadata = {"render_modes": []}
 
     def __init__(
@@ -65,13 +49,11 @@ class VoipRoutingEnv(gym.Env):
         self._last_metrics: dict[int, tuple[float, float, float]] = {}
 
     def _new_market(self):
-        """Новий ринок: пул carriers, тариф напрямку, імовірність відповіді абонента."""
         self.carrier_profiles: list[CarrierProfile] = generate_carrier_profiles(self.n_carriers, self._rng)
         self.retail_rate: float = draw_retail_rate(self.carrier_profiles, self._rng)
         self.answer_rate: float = draw_answer_rate(self._rng)
 
     def _get_obs(self) -> np.ndarray:
-        """Вектор спостереження; кешує поточні NER/ACD/PDD для розіграшу результату на цьому кроці."""
         obs = np.zeros((self.n_carriers, 5), dtype=np.float32)
         for i, profile in enumerate(self.carrier_profiles):
             ner, acd, pdd = step_quality(profile, self._current_load[i], self._rng)
@@ -102,7 +84,6 @@ class VoipRoutingEnv(gym.Env):
         return obs, info
 
     def step(self, action: int):
-        """Маршрутизує виклик на обраний carrier, розігрує результат, рахує винагороду."""
         assert self.action_space.contains(action), f"Invalid action: {action}"
 
         profile = self.carrier_profiles[action]

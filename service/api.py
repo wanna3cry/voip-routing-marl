@@ -1,13 +1,4 @@
-"""
-REST API серверної частини СППР (п.4.2 плану): сервіс агентів, збору метрик і рекомендацій.
-
-Запуск з кореня проєкту:
-    uvicorn service.api:app --port 8000
-Документація ендпоінтів (Swagger UI): http://127.0.0.1:8000/docs
-
-Пакетний перерахунок плану за розкладом (п.2.4): фонове завдання раз на
-REPLAN_INTERVAL_S секунд (у продакшні — cron або планувальник оркестратора).
-"""
+# REST API системи підтримки прийняття рішень
 from __future__ import annotations
 
 import asyncio
@@ -36,8 +27,8 @@ def dss() -> RoutingDSS:
     return STATE["dss"]
 
 
+# Фоновий перерахунок плану маршрутів для пріоритетних напрямків
 async def _replan_loop():
-    """Фоновий перерахунок плану маршрутів для пріоритетних напрямків."""
     while True:
         await asyncio.sleep(REPLAN_INTERVAL_S)
         d = dss()
@@ -79,9 +70,9 @@ def _check_direction(direction: str):
         raise HTTPException(404, f"невідомий напрямок {direction}")
 
 
+# Корінь сервісу веде на інтерактивну документацію (Swagger UI)
 @app.get("/", include_in_schema=False)
 def root():
-    """Корінь сервісу веде на інтерактивну документацію (Swagger UI)."""
     return RedirectResponse("/docs")
 
 
@@ -91,24 +82,24 @@ def health():
     return {"status": "ok", "model_version": d.model_version, "step": d.t, "finished": d.finished}
 
 
+# Нова сесія роботи на іншому ринку / сценарії
 @app.post("/session")
 def new_session(req: SessionRequest):
-    """Нова сесія роботи на іншому ринку / сценарії."""
     STATE["dss"] = RoutingDSS(market_seed=req.market_seed, scenario=req.scenario, coordination=req.coordination,
                               budget_ms=req.budget_ms, asr_floor=req.asr_floor, online_update=req.online_update)
     return health()
 
 
+# Прогнати n кроків трафіку через систему; повертає нові сповіщення
 @app.post("/simulate")
 def simulate(steps: int = Query(10, ge=1, le=200)):
-    """Прогнати n кроків трафіку через систему; повертає нові сповіщення."""
     alerts = dss().step(steps)
     return {"step": dss().t, "new_alerts": [a.to_dict() for a in alerts]}
 
 
+# Рекомендований ланцюжок маршрутів для виклику напрямку (онлайн-вибір)
 @app.get("/route/{direction}")
 def route(direction: str):
-    """Рекомендований ланцюжок маршрутів для виклику напрямку (онлайн-вибір)."""
     _check_direction(direction)
     return dss().recommend(direction)
 
@@ -130,7 +121,6 @@ def carriers():
 
 @app.get("/plan")
 def plan(fmt: str = Query("json", pattern="^(json|csv|kamailio)$")):
-    """Поточний маршрутний план: JSON, узагальнений CSV або dr_rules для Kamailio/OpenSIPS."""
     p = dss().replanner.plan
     if fmt == "csv":
         return PlainTextResponse(p.to_csv(), media_type="text/csv")
@@ -153,9 +143,9 @@ def alerts(limit: int = Query(100, ge=1, le=1000)):
     return [a.to_dict() for a in reversed(dss().detector.alerts)][:limit]
 
 
+# Останні записи журналу рішень (без закодованих спостережень)
 @app.get("/audit")
 def audit(limit: int = Query(50, ge=1, le=1000)):
-    """Останні записи журналу рішень (без закодованих спостережень)."""
     return [{k: v for k, v in r.items() if k != "obs_b64"} for r in dss().audit.tail(limit)]
 
 
@@ -166,7 +156,6 @@ def audit_replay(limit: int = Query(100, ge=1, le=1000)):
 
 @app.post("/feedback")
 def feedback(req: FeedbackRequest):
-    """Дія оператора (human-in-the-loop): accept/reject/block/unblock/pin/unpin."""
     if req.action not in ACTIONS:
         raise HTTPException(422, f"дія має бути однією з {ACTIONS}")
     _check_direction(req.direction)
@@ -186,7 +175,6 @@ def feedback_list(limit: int = Query(100, ge=1, le=1000)):
 @app.get("/economics")
 def economics(attempts_per_day: float = Query(100_000, gt=0), implementation_eur: float = 0.0,
               monthly_opex_eur: float = 0.0):
-    """Очікуваний ефект за результатами парного порівняння IPPO з LCR з порогом ASR."""
     import json
     stats_path = Path(__file__).parent.parent / "results" / "marl_stats.json"
     if not stats_path.exists():

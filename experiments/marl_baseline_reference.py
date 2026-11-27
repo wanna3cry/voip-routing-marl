@@ -1,13 +1,4 @@
-"""
-Евристичні стратегії під тією самою конкуренцією за capacity, що й IPPO
-(25 carriers, 30 напрямків, спільний пул) — на тих самих 30 ринках
-(seeds 1000..1029), що й фінальна оцінка в train_marl.py.
-
-Стратегії: random, LCR, LCR з порогом ASR 55%, QBR, myopic oracle
-(жадібний за очікуваним прибутком, з привілейованим знанням формули винагороди і тарифів).
-
-Не залежить від torch. Вивід: results/marl_baseline_reference.json
-"""
+# Евристичні стратегії в мультиагентному середовищі
 from __future__ import annotations
 
 import sys
@@ -23,7 +14,6 @@ from experiments.marl_common import RESULTS_DIR, make_env, evaluate_policy
 
 
 def build_policies(env, name: str) -> dict:
-    """Окремий екземпляр політики на кожен напрямок (oracle потребує тариф свого напрямку)."""
     factories = {
         "random": lambda i, a: RandomRoutingAgent(env, seed=i),
         "baseline_lcr": lambda i, a: BaselineLCRAgent(env),

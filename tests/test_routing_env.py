@@ -1,4 +1,4 @@
-"""Юніт-тести для VoipRoutingEnv — перевірка коректності ДО навчання агентів."""
+# Тести одноагентного середовища
 import numpy as np
 import pytest
 
@@ -41,8 +41,8 @@ def test_invalid_action_raises():
         env.step(999)
 
 
+# Завантаження обраного маршруту має зростати при успішних викликах
 def test_load_increases_with_successful_calls():
-    """Завантаження обраного маршруту має зростати при успішних викликах."""
     env = VoipRoutingEnv(n_carriers=3, episode_length=100, seed=1)
     env.reset()
     initial_load = env._current_load[0]
@@ -52,8 +52,8 @@ def test_load_increases_with_successful_calls():
     assert env._current_load[0] != initial_load
 
 
+# Однаковий seed має давати однакову послідовність спостережень
 def test_reproducibility_with_seed():
-    """Однаковий seed має давати однакову послідовність спостережень."""
     env1 = VoipRoutingEnv(n_carriers=5, episode_length=20, seed=123)
     env2 = VoipRoutingEnv(n_carriers=5, episode_length=20, seed=123)
     obs1, _ = env1.reset(seed=123)

@@ -1,20 +1,4 @@
-"""
-Ядро системи підтримки прийняття рішень (СППР) з маршрутизації — п.4.1-4.3 плану.
-
-Зводить в одну систему всі підсистеми:
-    сервіс агентів        -> OnlineRouteSelector (IPPO + бюджет часу + ланцюжки + обмеження)
-    протокол узгодження   -> координатор пулу в середовищі (coordination="arbiter")
-    збір метрик           -> RollingQualityMonitor (ASR/NER/ACD/PDD з результатів викликів)
-    рекомендації / план   -> BatchReplanner (пакетний перерахунок за розкладом, пріоритизація)
-    аудит                 -> AuditLog (JSONL, перевірка відтворюваності)
-    сповіщення            -> AnomalyDetector
-    human-in-the-loop     -> FeedbackStore (SQLite) -> обмеження селектора
-    дообучення            -> IncrementalUpdater (необов'язково)
-Трафік надходить із симулятора (джерело CDR у прототипі); паралельно на тому самому
-ринку працює "тіньова" евристика (LCR з порогом ASR), щоб бачити ефект у реальному часі.
-Ядро не залежить від веб-фреймворку: його використовують і REST API (service/api.py),
-і панель моніторингу (webapp/app.py).
-"""
+# Ядро системи підтримки прийняття рішень
 from __future__ import annotations
 
 import sys
@@ -44,7 +28,6 @@ EPISODE_LENGTH = 200
 
 
 def traffic_weights(agents: list[str], seed: int, total_per_hour: float = 120_000) -> dict[str, float]:
-    """Обсяг трафіку напрямків (спроб/год) за законом Ципфа: кілька великих напрямків і довгий хвіст."""
     rng = np.random.default_rng(seed)
     ranks = rng.permutation(len(agents)) + 1
     w = 1.0 / ranks ** 0.9
@@ -69,7 +52,7 @@ class RoutingDSS:
     ):
         import torch
         from agents.ippo import IPPOAgent
-        # мала мережа і пакет із 30 спостережень: один потік швидший і стабільніший за багатопотоковість
+        # для малої мережі один потік швидший
         torch.set_num_threads(1)
         self.lock = threading.RLock()
         self.agent = IPPOAgent.from_checkpoint(model_path)
@@ -118,13 +101,12 @@ class RoutingDSS:
         self.replanner.replan(0, self.obs)
         self.selector.fallback_plan = self.replanner.plan.chains()
 
-    # ---------------------------------------------------------------- цикл роботи
+    # цикл роботи
     @property
     def finished(self) -> bool:
         return not self.env.agents
 
     def step(self, n: int = 1) -> list:
-        """n кроків симуляції: рішення -> виклики -> метрики, аномалії, аудит, план. Повертає нові сповіщення."""
         new_alerts = []
         with self.lock:
             for _ in range(n):
@@ -176,9 +158,8 @@ class RoutingDSS:
                     self.selector.fallback_plan = self.replanner.plan.chains()
         return new_alerts
 
-    # ---------------------------------------------------------------- рекомендації
+    # рекомендації
     def recommend(self, direction: str) -> dict:
-        """Рекомендація для одного напрямку на поточному стані (без виконання виклику)."""
         with self.lock:
             started = time.perf_counter()
             obs = self.obs[direction]
@@ -199,7 +180,7 @@ class RoutingDSS:
                 "model_version": self.model_version, "step": self.t,
             }
 
-    # ---------------------------------------------------------------- стан для панелі і API
+    # стан для панелі і API
     def kpis(self) -> dict:
         calls = sum(s["calls"] for s in self.dir_stats.values()) or 1
         lat = self.selector.stats["latency_ms"]
@@ -253,8 +234,8 @@ class RoutingDSS:
     def alerts_table(self) -> pd.DataFrame:
         return pd.DataFrame([a.to_dict() for a in reversed(self.detector.alerts)])
 
+    # Перевірка відтворюваності останніх n рішень журналу
     def replay_audit(self, n: int = 50) -> dict:
-        """Перевірка відтворюваності останніх n рішень журналу."""
         with self.lock:
             records = [r for r in self.audit.tail(n) if r.get("policy_probs")]
             ok = sum(replay_check(r, self.scorer) for r in records)
